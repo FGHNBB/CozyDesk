@@ -4,13 +4,13 @@
 
 ---
 
-## 当前进度（Phase 4 已完成）
+## 当前进度（v1.0.0-beta · Phase 1–5 全部完成）
 
 - [x] **Phase 1**：Gradle Kotlin DSL 工程初始化（`libs.versions.toml`、`minSdk = 29`、`targetSdk = 35`）、横屏 Edge-to-Edge 沉浸全屏、`CozyDeskTheme` 昼夜过渡色板（午后暖阳 / 雨夜台灯）、程序化 `CozyRoomBackground` 书房场景与径向暗角。
 - [x] **Phase 2**：DataStore Preferences 配置持久化（昼夜模式、常亮、自定义番茄时长与提醒开关）、Room + KSP 本地数据库（`tasks` & `focus_sessions`）、基于 `SystemClock.elapsedRealtime()` 的防漂移番茄钟与正计时引擎、`PomodoroForegroundService` 低打扰后台保活通知、以及学习任务与番茄钟双向联动统计闭环。
 - [x] **Phase 3**：平板横屏 4 区沉浸式书房界面重构（可折叠左侧导航栏 + 3 胶囊悬浮顶栏 + 桌面锚定番茄钟 & 纯净全屏 + 右侧滑入一体化「专注音乐台」）、Media3 `MusicPlaybackService` 本地 SAF 文件夹/单曲后台播放、Room v2 `local_tracks` 无损迁移（`MIGRATION_1_2`）、以及与音乐完全隔离音频焦点的 6 路自然白噪音混音引擎（内置程序化柔和兜底音源，支持 `res/raw/noise_*.ogg` 零代码替换）。
 - [x] **Phase 4**：零自建后端的 App 端直连网易云音乐客户端（纯 JVM `weapi` AES-CBC + RSA 加密、OkHttp 直连 `music.163.com`、ZXing App 端二维码扫码登录 + 公开 UID / 手动 Cookie 回退、200 首分批歌单完整拉取、Media3 惰性按需直链解析与 10 分钟 TTL 缓存、VIP/无版权熔断自动跳过以及 Coil 封面加载）。
-- [ ] **Phase 5**：平板多尺寸适配微调、音频微动效与全场景稳定性测试。
+- [x] **Phase 5（v1.0.0-beta）**：4 处 UI/状态缺陷修复、三档大屏/分屏响应式断点（适配 13.8 寸大屏与多窗分屏）、ColorOS 纯白噪音独立前台保活与来电打断自动恢复、网易云 403 首次静默重解析单次重试、Android Keystore AES-GCM Cookie 加密与 Phase 4 明文自动无感迁移 + 备份排除规则、Coil 内存/50MB 磁盘缓存上限与废弃封面清理、4 套内置书房场景 + SAF 持久化自定义壁纸（0%–40% 暗角与明暗面板切换）、克制微动效（尊重系统「移除动画」与「省电静态背景」开关）、只读素材状态卡、R8 发布混淆压缩以及 33 项纯 JVM 单元测试与 Lint/Debug/Release 全量验证。
 
 ---
 
@@ -107,18 +107,35 @@ app/src/main/java/com/cozydesk/app/
   - 加载歌单时不批量请求音频链接，仅在真正点击播放或切歌时通过 `TrackStreamResolver`（`NeteaseRepository`）按需解析 `/weapi/song/enhance/player/url/v1`（支持标准 / 较高 / 极高三档音质切换），内置 10 分钟 TTL 内存缓存并在开播后静默预取下一首。
   - `MusicPlaybackService` 配置跨协议重定向与网易云 `Referer` 请求头，同时兼容本地 SAF `content://` 与网络 `https://` 音频流；遇无版权、VIP 试听（开启跳过开关时）或运行时 403/404 报错，`PlaybackSkipGuard` 触发自动跳过并施加单轮最多 10 首的熔断保护，杜绝全 VIP 歌单死循环，且 6 路白噪音混音始终隔离焦点不受干扰。
 
+### 6. Phase 5 稳定性、安全加固与多场景打磨（v1.0.0-beta）
+
+- **三档平板横屏与分屏响应式断点（OPPO Pad 5 Pro 13.8 寸优化）**：
+  - `>= 1100.dp`（且高度 `>= 580.dp`）：左侧导航栏、中央书桌番茄钟、右侧专注音乐台三栏舒展共存。
+  - `720–1099.dp`：展开右侧音乐台时自动收起左侧导航栏避让，保障中央工作区呼吸感。
+  - `< 720.dp` 或高度 `< 580.dp`：右侧音乐台切换为模态覆盖抽屉，番茄钟自动切换紧凑圆环与字号防止截断。
+- **ColorOS 纯白噪音保活与零焦点冲突打断恢复**：
+  - `WhiteNoiseForegroundService` 仅在「开启白噪音、未播音乐、未跑番茄钟」时自动挂载低打扰 `mediaPlayback` 通知与 3 小时上限 WakeLock（附「一键关闭」快捷 Action，全关或音乐/番茄接管后自动退场）。
+  - `WhiteNoiseMixerEngine` 基于 `AudioPlaybackCallback` / `OnModeChangedListener` / `ACTION_AUDIO_BECOMING_NOISY` 实现来电/闹钟温和暂停、导航语音 Ducking 至 25% 与结束后自动恢复，绝不抢占书桌音乐音频焦点。
+- **网易云 403 首次静默重解析单次重试**：`NeteaseStreamRetryPolicy` 在首次遇到过期直链 403/404/410 时先静默清理缓存并重新解析重试同一首歌一次，二次失败后再交给 `PlaybackSkipGuard` 跳过并防死循环。
+- **Cookie 加密与备份排除**：`KeystoreCookieCipher` 使用 Android Keystore (`AES/GCM/NoPadding`, 256-bit) 加密存储 `neteaseCookies`，向下兼容自动无感迁移 Phase 4 明文 JSON；同时通过 `data_extraction_rules.xml` 与 `backup_rules.xml` 排除敏感 DataStore 备份。
+- **多场景、自定义壁纸与克制动效**：内置 4 套场景（午后暖阳、雨夜台灯、雪山木屋、深夜图书馆）+ SAF 拷贝至 `filesDir/custom_wallpapers/` 的持久化自定义壁纸（支持 `0%–40%` 暗角遮罩与明暗面板切换、`Crossfade(500ms)` 过渡）；所有微动效尊重系统「移除动画」设置并在设置页提供「省电静态背景」开关与只读素材状态卡。
+
 ---
 
 ## 素材替换路径与规格规范
 
-### 1. 昼夜小屋背景插画（零代码改动自动生效）
+### 1. 4 套内置书房场景插画（零代码改动自动生效）
 
 放置目录：`app/src/main/res/drawable-nodpi/`
 
-| 文件名 | 对应主题 | 推荐分辨率 | 格式与建议 |
+| 文件名 | 对应场景 | 推荐分辨率 | 格式与建议 |
 | :--- | :--- | :--- | :--- |
-| `bg_room_day.webp` | 午后暖阳（Day Mode） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，主体窗景居中贴合呼吸区 |
-| `bg_room_night.webp` | 雨夜台灯（Night Mode） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，台灯暖光偏向桌面区域 |
+| `bg_room_day.webp` | 午后暖阳（暖亮色板） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，主体窗景居中贴合呼吸区 |
+| `bg_room_night.webp` | 雨夜台灯（暖暗色板） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，台灯暖光偏向桌面区域 |
+| `bg_room_snow_cabin.webp` | 雪山木屋（暖亮色板） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，松林雪峰与木屋窗景 |
+| `bg_room_midnight_library.webp` | 深夜图书馆（暖暗色板） | `2560 × 1600` (16:10 横屏) | 有损/无损 WebP，建议单图 `< 1.5 MB`，书架拱窗与深色书桌 |
+
+> 亦可在 App 顶栏场景菜单或设置页点击 **「+ 自定义壁纸」** 通过 SAF 导入任意高清图片（自动降采样拷贝至 `filesDir/custom_wallpapers/` 持久化保存）。
 
 ### 2. 番茄钟柔和提示音（可选，零代码改动自动生效）
 
@@ -146,16 +163,21 @@ app/src/main/java/com/cozydesk/app/
 
 ---
 
-## 本地构建与验证
+## 本地构建与全量验证
 
-环境要求：JDK 17、Android SDK (`compileSdk = 35`)。
+环境要求：JDK 17、Android SDK (`compileSdk = 35`)。Release 构建默认开启 R8 混淆与资源压缩（`proguard-rules.pro` 已覆盖 Kotlinx Serialization、Room、OkHttp、Media3 与网易云 DTO）。
 
 ```bash
 # macOS / Linux
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest
+./gradlew lintDebug
+./gradlew assembleDebug
+./gradlew assembleRelease
 
 # Windows PowerShell
-.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat testDebugUnitTest; .\gradlew.bat lintDebug; .\gradlew.bat assembleDebug; .\gradlew.bat assembleRelease
 ```
 
-编译产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
+编译产物位于：
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
+- Release APK（R8 混淆压缩，未签名）：`app/build/outputs/apk/release/app-release-unsigned.apk`
