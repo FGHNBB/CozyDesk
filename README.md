@@ -180,4 +180,10 @@ app/src/main/java/com/cozydesk/app/
 
 编译产物位于：
 - Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Release APK（R8 混淆压缩，未签名）：`app/build/outputs/apk/release/app-release-unsigned.apk`
+- Release APK（R8 混淆压缩）：配置本地 `keystore.properties` 后自动签名输出至 `app/build/outputs/apk/release/app-release.apk`（未配置时输出 `app-release-unsigned.apk`）
+
+---
+
+## 许可证
+
+本项目采用 **MIT + No Capture License (MITNC-1.1)**（`LicenseRef-MITNC-1.1`），详见根目录 [`LICENSE`](LICENSE)。
