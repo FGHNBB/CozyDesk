@@ -1,0 +1,21 @@
+package com.cozydesk.app.domain.contract
+
+import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.NeteaseAccountState
+import com.cozydesk.app.domain.model.NeteasePlaylist
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
+import com.cozydesk.app.domain.model.NeteaseResult
+import com.cozydesk.app.domain.model.NeteaseStreamInfo
+import com.cozydesk.app.domain.model.QrPollResult
+
+/**
+ * 网易云音乐直连数据源契约（由 Phase 4 协议/网络层实现）。
+ */
+interface NeteaseDataSource {
+    suspend fun createQrKey(): NeteaseResult<String>
+    suspend fun pollQrStatus(unikey: String): NeteaseResult<QrPollResult>
+    suspend fun getAccountInfo(): NeteaseResult<NeteaseAccountState>
+    suspend fun getUserPlaylists(uid: Long): NeteaseResult<List<NeteasePlaylist>>
+    suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>>
+    suspend fun resolveSongUrl(songId: Long, level: NeteaseQualityLevel): NeteaseResult<NeteaseStreamInfo>
+}

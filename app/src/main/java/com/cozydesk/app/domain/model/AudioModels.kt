@@ -3,7 +3,15 @@ package com.cozydesk.app.domain.model
 import java.net.URLDecoder
 
 /**
- * 本地扫描或扩展音源的音频曲目领域模型（对应 Room `audio_tracks` 表）。
+ * 音频曲目来源（Phase 3 本地 SAF 目录 / Phase 4 网易云直连）。
+ */
+enum class TrackSource {
+    LOCAL,
+    NETEASE
+}
+
+/**
+ * 本地扫描或扩展音源的音频曲目领域模型（对应 Room `audio_tracks` 表及网易云直连曲目）。
  */
 data class AudioTrack(
     val id: Long = 0L,
@@ -14,7 +22,11 @@ data class AudioTrack(
     val folderUri: String,
     val folderName: String,
     val artworkPath: String? = null,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val source: TrackSource = TrackSource.LOCAL,
+    val neteaseId: Long? = null,
+    val coverUrl: String? = null,
+    val isVipOnly: Boolean = false
 ) {
     val formattedDuration: String
         get() = formatAudioDuration(durationMs)

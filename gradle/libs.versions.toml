@@ -21,10 +21,12 @@ datastore = "1.1.2"
 media3 = "1.5.1"
 documentfile = "1.0.1"
 
-# Reserved for Phase 4: NeteaseCloudMusicApi Networking
+# Phase 4: Direct Netease Cloud Music Client (Networking, Image Loading, QR Code)
 retrofit = "2.11.0"
 okhttp = "4.12.0"
 kotlinxSerialization = "1.8.0"
+coil = "2.7.0"
+zxing = "3.5.3"
 
 # Testing
 junit = "4.13.2"
@@ -63,12 +65,14 @@ androidx-media3-session = { group = "androidx.media3", name = "media3-session", 
 androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 
-# Reserved for Phase 4 (Retrofit + OkHttp + Kotlinx Serialization)
+# Phase 4 (OkHttp + Kotlinx Serialization + Coil + ZXing; Retrofit reserved)
 retrofit-core = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-converter-kotlinx = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
 okhttp-core = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

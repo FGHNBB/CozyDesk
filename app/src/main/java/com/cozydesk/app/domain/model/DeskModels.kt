@@ -52,13 +52,26 @@ data class UserPreferences(
     val whiteNoiseMasterVolume: Float = 0.7f,
     val enabledWhiteNoises: Set<String> = emptySet(),
     val whiteNoiseVolumes: Map<String, Float> = emptyMap(),
-    val authorizedMusicFolders: Set<String> = emptySet()
+    val authorizedMusicFolders: Set<String> = emptySet(),
+    // Phase 4: 网易云直连账号 Cookie、音质与 VIP 试听处理偏好
+    val neteaseCookies: Map<String, String> = emptyMap(),
+    val neteaseUid: Long? = null,
+    val neteaseNickname: String? = null,
+    val neteaseAvatarUrl: String? = null,
+    val neteaseQualityLevel: String = NeteaseQualityLevel.HIGHER.apiValue,
+    val skipVipPreview: Boolean = true
 ) {
     val themeMode: ThemeMode
         get() = if (isNightMode) ThemeMode.NIGHT else ThemeMode.DAY
 
     val parsedAuthorizedMusicFolders: List<AuthorizedMusicFolder>
         get() = authorizedMusicFolders.map { AuthorizedMusicFolder.decode(it) }
+
+    val parsedNeteaseQuality: NeteaseQualityLevel
+        get() = NeteaseQualityLevel.fromApiValue(neteaseQualityLevel)
+
+    val hasNeteaseCookie: Boolean
+        get() = !neteaseCookies["MUSIC_U"].isNullOrBlank()
 
     fun toCardStates(): Map<DeskCardType, CardUiState> = DeskCardType.entries.associateWith { type ->
         CardUiState(
