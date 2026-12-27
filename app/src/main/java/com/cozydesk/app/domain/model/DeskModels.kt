@@ -11,6 +11,65 @@ enum class ThemeMode(val displayName: String) {
 }
 
 /**
+ * 沉浸式书房场景类型（4 套内置场景 + SAF 持久化自定义壁纸）。
+ */
+enum class DeskScene(
+    val id: String,
+    val displayName: String,
+    val shortDescription: String,
+    val drawableResName: String?,
+    val defaultIsNight: Boolean
+) {
+    AFTERNOON_SUN(
+        id = "afternoon_sun",
+        displayName = "午后暖阳",
+        shortDescription = "斜阳暖窗与木质书桌",
+        drawableResName = "bg_room_day",
+        defaultIsNight = false
+    ),
+    RAINY_LAMP(
+        id = "rainy_lamp",
+        displayName = "雨夜台灯",
+        shortDescription = "夜雨窗棂与暖光台灯",
+        drawableResName = "bg_room_night",
+        defaultIsNight = true
+    ),
+    SNOW_CABIN(
+        id = "snow_cabin",
+        displayName = "雪山木屋",
+        shortDescription = "松林雪景与壁炉余温",
+        drawableResName = "bg_room_snow_cabin",
+        defaultIsNight = false
+    ),
+    MIDNIGHT_LIBRARY(
+        id = "midnight_library",
+        displayName = "深夜图书馆",
+        shortDescription = "胡桃书架与静谧台灯",
+        drawableResName = "bg_room_midnight_library",
+        defaultIsNight = true
+    ),
+    CUSTOM_WALLPAPER(
+        id = "custom_wallpaper",
+        displayName = "自定义壁纸",
+        shortDescription = "导入本地图片并调节暗角",
+        drawableResName = null,
+        defaultIsNight = true
+    );
+
+    companion object {
+        val builtInScenes: List<DeskScene>
+            get() = listOf(AFTERNOON_SUN, RAINY_LAMP, SNOW_CABIN, MIDNIGHT_LIBRARY)
+
+        fun fromId(id: String?, fallbackIsNight: Boolean): DeskScene {
+            if (!id.isNullOrBlank()) {
+                entries.firstOrNull { it.id == id }?.let { return it }
+            }
+            return if (fallbackIsNight) RAINY_LAMP else AFTERNOON_SUN
+        }
+    }
+}
+
+/**
  * 工作台四大核心模块化卡片类型。
  */
 enum class DeskCardType(
@@ -59,10 +118,29 @@ data class UserPreferences(
     val neteaseNickname: String? = null,
     val neteaseAvatarUrl: String? = null,
     val neteaseQualityLevel: String = NeteaseQualityLevel.HIGHER.apiValue,
-    val skipVipPreview: Boolean = true
+    val skipVipPreview: Boolean = true,
+    // Phase 5: 多场景、自定义壁纸与省电静态背景偏好
+    val selectedSceneId: String? = null,
+    val customWallpaperPath: String? = null,
+    val customWallpaperScrimAlpha: Float = 0.18f,
+    val customWallpaperUseDarkTheme: Boolean = true,
+    val staticBackgroundPowerSave: Boolean = false
 ) {
+    val deskScene: DeskScene
+        get() {
+            val resolved = DeskScene.fromId(selectedSceneId, fallbackIsNight = isNightMode)
+            return if (resolved == DeskScene.CUSTOM_WALLPAPER && customWallpaperPath.isNullOrBlank()) {
+                if (isNightMode) DeskScene.RAINY_LAMP else DeskScene.AFTERNOON_SUN
+            } else {
+                resolved
+            }
+        }
+
     val themeMode: ThemeMode
-        get() = if (isNightMode) ThemeMode.NIGHT else ThemeMode.DAY
+        get() = when (val scene = deskScene) {
+            DeskScene.CUSTOM_WALLPAPER -> if (customWallpaperUseDarkTheme) ThemeMode.NIGHT else ThemeMode.DAY
+            else -> if (scene.defaultIsNight) ThemeMode.NIGHT else ThemeMode.DAY
+        }
 
     val parsedAuthorizedMusicFolders: List<AuthorizedMusicFolder>
         get() = authorizedMusicFolders.map { AuthorizedMusicFolder.decode(it) }
@@ -107,7 +185,8 @@ data class PomodoroTimerState(
     val displaySeconds: Int = 25 * 60,
     val completedFocusInCycle: Int = 0,
     val activeTaskId: Long? = null,
-    val activeTaskTitle: String? = null
+    val activeTaskTitle: String? = null,
+    val completionPulseId: Long = 0L
 ) {
     val progress: Float
         get() = when (mode) {

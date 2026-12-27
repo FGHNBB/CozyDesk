@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.cozydesk.app.data.local.dao.LocalTrackDao
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
@@ -122,6 +124,7 @@ class LocalMusicRepository(
                     .filter { it !in validUriSet }
                     .forEach { staleUri -> localTrackDao.deleteByUri(staleUri) }
             }
+            pruneOrphanedArtworkCache()
 
             MusicImportResult(
                 importedCount = scannedTracks.size,
@@ -253,7 +256,7 @@ class LocalMusicRepository(
         val errors = mutableListOf<String>()
 
         for (folder in folders) {
-            val parsedUri = runCatching { Uri.parse(folder.uri) }.getOrNull()
+            val parsedUri = runCatching { folder.uri.toUri() }.getOrNull()
             if (parsedUri == null || folder.uri.isBlank()) {
                 errors.add("${folder.displayName}: 无效的目录地址")
                 continue
@@ -290,11 +293,37 @@ class LocalMusicRepository(
         }
         localTrackDao.deleteByFolderUri(folderUri)
         preferencesRepository.removeAuthorizedMusicFolder(folderUri)
+        pruneOrphanedArtworkCache()
     }
 
     suspend fun removeInvalidTrack(uri: String) = withContext(Dispatchers.IO) {
         if (uri.isBlank()) return@withContext
         localTrackDao.deleteByUri(uri)
+        pruneOrphanedArtworkCache()
+    }
+
+    /**
+     * 清理 `cacheDir/track_art/` 下已不再被任何 Room 本地曲目引用的废弃封面缓存文件。
+     * @return 本次清理删除的文件数。
+     */
+    suspend fun pruneOrphanedArtworkCache(): Int = withContext(Dispatchers.IO) {
+        val artDir = File(appContext.cacheDir, ARTWORK_CACHE_DIR)
+        if (!artDir.exists() || !artDir.isDirectory) return@withContext 0
+
+        val referencedPaths = runCatching {
+            localTrackDao.getAllArtworkPaths().toHashSet()
+        }.getOrDefault(emptySet())
+
+        val files = artDir.listFiles() ?: return@withContext 0
+        var removedCount = 0
+        for (file in files) {
+            if (file.isFile && file.absolutePath !in referencedPaths) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    removedCount++
+                }
+            }
+        }
+        removedCount
     }
 
     private fun collectAudioFiles(
@@ -430,7 +459,7 @@ class LocalMusicRepository(
                     val scale = MAX_ARTWORK_DIMENSION_PX.toFloat() / maxSide.toFloat()
                     val targetWidth = (decoded.width * scale).toInt().coerceAtLeast(1)
                     val targetHeight = (decoded.height * scale).toInt().coerceAtLeast(1)
-                    Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true).also { scaled ->
+                    decoded.scale(targetWidth, targetHeight).also { scaled ->
                         if (scaled !== decoded) decoded.recycle()
                     }
                 } else {

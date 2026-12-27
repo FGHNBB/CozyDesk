@@ -100,7 +100,9 @@ data class MusicPlayerState(
     val volume: Float = 0.8f,
     val isScanning: Boolean = false,
     val authorizedFolders: List<AuthorizedMusicFolder> = emptyList(),
-    val selectedFolderUri: String? = null
+    val selectedFolderUri: String? = null,
+    val localTrackCount: Int = 0,
+    val activeQueueSize: Int = 0
 ) {
     val filteredPlaylist: List<AudioTrack>
         get() = if (selectedFolderUri.isNullOrBlank()) {
@@ -120,6 +122,12 @@ data class MusicPlayerState(
 
     val hasTracks: Boolean
         get() = playlist.isNotEmpty()
+
+    /**
+     * 当前是否存在可切歌的活跃播放队列（跨音源切回空 Tab 时仍保持可用）。
+     */
+    val hasActiveQueue: Boolean
+        get() = activeQueueSize > 0 || currentTrack != null || playlist.isNotEmpty()
 }
 
 /**

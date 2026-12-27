@@ -30,4 +30,7 @@ interface LocalTrackDao {
 
     @Query("DELETE FROM local_tracks WHERE folderUri = :folderUri AND uri NOT IN (:validUris)")
     suspend fun deleteStaleTracksInFolder(folderUri: String, validUris: List<String>)
+
+    @Query("SELECT artworkPath FROM local_tracks WHERE artworkPath IS NOT NULL")
+    suspend fun getAllArtworkPaths(): List<String>
 }
