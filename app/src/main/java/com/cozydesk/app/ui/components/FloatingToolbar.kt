@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Checkbox
@@ -27,6 +31,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,24 +49,30 @@ import androidx.compose.ui.window.Dialog
 import com.cozydesk.app.domain.model.CardUiState
 import com.cozydesk.app.domain.model.DeskCardType
 import com.cozydesk.app.domain.model.ThemeMode
+import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.ui.theme.CozyDeskTheme
+import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
 /**
- * 顶层极简悬浮控制栏（高 44.dp 暖色半透胶囊），包含 4 个快捷控制按钮：
+ * 顶层极简悬浮控制栏（高 44.dp 暖色半透胶囊，居中悬停于中栏顶部），包含 4 个快捷控制按钮：
  * 1. 昼/夜场景切换
  * 2. 卡片显隐面板
  * 3. 屏幕常亮开关
- * 4. 设置弹窗占位（Phase 4 网易云自建 API 配置入口）
+ * 4. 设置弹窗（Phase 2 番茄时长与提示音/震动开关 + Phase 4 网易云自建 API 占位）
  */
 @Composable
 fun FloatingToolbar(
-    themeMode: ThemeMode,
-    isKeepScreenOn: Boolean,
+    preferences: UserPreferences,
     cardStates: Map<DeskCardType, CardUiState>,
     onToggleTheme: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onSetCardVisible: (DeskCardType, Boolean) -> Unit,
     onRestoreAllCards: () -> Unit,
+    onUpdateFocusMinutes: (Int) -> Unit,
+    onUpdateShortBreakMinutes: (Int) -> Unit,
+    onUpdateLongBreakMinutes: (Int) -> Unit,
+    onSetEnableSoundAlert: (Boolean) -> Unit,
+    onSetEnableVibration: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -80,9 +92,9 @@ fun FloatingToolbar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ToolbarIconButton(
-                icon = if (themeMode == ThemeMode.DAY) Icons.Rounded.WbSunny else Icons.Rounded.Bedtime,
-                contentDescription = "切换昼夜氛围（当前：${themeMode.displayName}）",
-                isActive = themeMode == ThemeMode.NIGHT,
+                icon = if (preferences.themeMode == ThemeMode.DAY) Icons.Rounded.WbSunny else Icons.Rounded.Bedtime,
+                contentDescription = "切换昼夜氛围（当前：${preferences.themeMode.displayName}）",
+                isActive = preferences.themeMode == ThemeMode.NIGHT,
                 onClick = onToggleTheme
             )
 
@@ -95,8 +107,8 @@ fun FloatingToolbar(
 
             ToolbarIconButton(
                 icon = Icons.Rounded.Lightbulb,
-                contentDescription = if (isKeepScreenOn) "屏幕常亮：已开启" else "屏幕常亮：已关闭",
-                isActive = isKeepScreenOn,
+                contentDescription = if (preferences.keepScreenOn) "屏幕常亮：已开启" else "屏幕常亮：已关闭",
+                isActive = preferences.keepScreenOn,
                 onClick = onToggleKeepScreenOn
             )
 
@@ -119,9 +131,13 @@ fun FloatingToolbar(
     }
 
     if (showSettingsDialog) {
-        SettingsPlaceholderDialog(
-            themeMode = themeMode,
-            isKeepScreenOn = isKeepScreenOn,
+        WorkspaceSettingsDialog(
+            preferences = preferences,
+            onUpdateFocusMinutes = onUpdateFocusMinutes,
+            onUpdateShortBreakMinutes = onUpdateShortBreakMinutes,
+            onUpdateLongBreakMinutes = onUpdateLongBreakMinutes,
+            onSetEnableSoundAlert = onSetEnableSoundAlert,
+            onSetEnableVibration = onSetEnableVibration,
             onDismiss = { showSettingsDialog = false }
         )
     }
@@ -210,7 +226,7 @@ private fun CardVisibilityDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "自由勾选要在书桌上保留的卡片模块",
+                    text = "自由勾选要在书桌上保留的卡片模块（自动持久保存）",
                     style = MaterialTheme.typography.bodySmall,
                     color = deskColors.textSecondary
                 )
@@ -286,22 +302,30 @@ private fun CardVisibilityDialog(
 }
 
 @Composable
-private fun SettingsPlaceholderDialog(
-    themeMode: ThemeMode,
-    isKeepScreenOn: Boolean,
+private fun WorkspaceSettingsDialog(
+    preferences: UserPreferences,
+    onUpdateFocusMinutes: (Int) -> Unit,
+    onUpdateShortBreakMinutes: (Int) -> Unit,
+    onUpdateLongBreakMinutes: (Int) -> Unit,
+    onSetEnableSoundAlert: (Boolean) -> Unit,
+    onSetEnableVibration: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(420.dp),
+            modifier = Modifier.width(460.dp),
             shape = RoundedCornerShape(20.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
             shadowElevation = 6.dp
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -331,40 +355,90 @@ private fun SettingsPlaceholderDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                SettingPreviewRow(label = "当前氛围场景", value = themeMode.displayName)
-                SettingPreviewRow(
-                    label = "学习屏幕常亮",
-                    value = if (isKeepScreenOn) "已开启 (FLAG_KEEP_SCREEN_ON)" else "已关闭"
+                Text(
+                    text = "番茄钟默认时长",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = deskColors.primaryAccent
                 )
-                SettingPreviewRow(label = "数据模式", value = "纯本地优先 · 零账号零干扰")
+                Spacer(modifier = Modifier.height(8.dp))
 
+                DurationStepperRow(
+                    label = "专注时长",
+                    minutes = preferences.focusMinutes,
+                    minMinutes = 5,
+                    maxMinutes = 90,
+                    step = 5,
+                    onValueChange = onUpdateFocusMinutes
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DurationStepperRow(
+                    label = "短休息时长",
+                    minutes = preferences.shortBreakMinutes,
+                    minMinutes = 1,
+                    maxMinutes = 30,
+                    step = 1,
+                    onValueChange = onUpdateShortBreakMinutes
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DurationStepperRow(
+                    label = "长休息时长",
+                    minutes = preferences.longBreakMinutes,
+                    minMinutes = 5,
+                    maxMinutes = 60,
+                    step = 5,
+                    onValueChange = onUpdateLongBreakMinutes
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = deskColors.cardBorder)
                 Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "计时结束反馈",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = deskColors.primaryAccent
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                SettingSwitchRow(
+                    label = "柔和提示音",
+                    subtitle = "优先播放内置音效，未配置时使用轻柔风铃合成音",
+                    checked = preferences.enableSoundAlert,
+                    onCheckedChange = onSetEnableSoundAlert
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SettingSwitchRow(
+                    label = "轻柔双脉冲震动",
+                    subtitle = "专注或休息结束时触发短促无打扰触觉反馈",
+                    checked = preferences.enableVibration,
+                    onCheckedChange = onSetEnableVibration
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = deskColors.cardBorder)
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "网易云自建 API 配置（Phase 4 预留）",
                     style = MaterialTheme.typography.titleSmall,
-                    color = deskColors.primaryAccent
+                    color = deskColors.textSecondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 PlaceholderConfigField(title = "API Base URL", hint = "例如：https://music-api.yourdomain.com")
-                Spacer(modifier = Modifier.height(8.dp))
-                PlaceholderConfigField(title = "网易云 UID", hint = "用于同步个人歌单（支持断网自动降级本地）")
-                Spacer(modifier = Modifier.height(8.dp))
-                PlaceholderConfigField(title = "Cookie（可选）", hint = "仅存本地加密存储，用于无损/会员曲目流")
+                Spacer(modifier = Modifier.height(6.dp))
+                PlaceholderConfigField(title = "网易云 UID & Cookie", hint = "将在 Phase 4 接入自建服务与断网降级本地播放")
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(text = "知道了", color = deskColors.primaryAccent)
+                        Text(text = "完成", color = deskColors.primaryAccent)
                     }
                 }
             }
@@ -373,27 +447,118 @@ private fun SettingsPlaceholderDialog(
 }
 
 @Composable
-private fun SettingPreviewRow(
+private fun DurationStepperRow(
     label: String,
-    value: String
+    minutes: Int,
+    minMinutes: Int,
+    maxMinutes: Int,
+    step: Int,
+    onValueChange: (Int) -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = deskColors.surfaceCard,
+        border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = deskColors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+
+            Surface(
+                onClick = { onValueChange((minutes - step).coerceAtLeast(minMinutes)) },
+                enabled = minutes > minMinutes,
+                modifier = Modifier.size(30.dp),
+                shape = CircleShape,
+                color = deskColors.trackInactive.copy(alpha = 0.75f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "减少$label",
+                        tint = deskColors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "$minutes 分钟",
+                style = TabularNumberTextStyle,
+                color = deskColors.textPrimary,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+
+            Surface(
+                onClick = { onValueChange((minutes + step).coerceAtMost(maxMinutes)) },
+                enabled = minutes < maxMinutes,
+                modifier = Modifier.size(30.dp),
+                shape = CircleShape,
+                color = deskColors.trackInactive.copy(alpha = 0.75f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "增加$label",
+                        tint = deskColors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    label: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = deskColors.textSecondary
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = deskColors.textPrimary
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = deskColors.textPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = deskColors.textSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = deskColors.onPrimaryAccent,
+                checkedTrackColor = deskColors.primaryAccent,
+                uncheckedThumbColor = deskColors.textSecondary,
+                uncheckedTrackColor = deskColors.trackInactive
+            )
         )
     }
 }
@@ -410,7 +575,7 @@ private fun PlaceholderConfigField(
         color = deskColors.surfaceCard,
         border = BorderStroke(1.dp, deskColors.cardBorder)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,

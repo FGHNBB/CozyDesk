@@ -46,7 +46,8 @@ import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 /**
  * 通用暖色半透模块化书桌卡片容器。
  * - 展开态：圆角 20.dp、1.dp cardBorder 描边、4.dp 低阴影，保证 API 29-35 高帧率流畅度；
- * - 收起态：通过 AnimatedContent + spring 平滑收缩为高 48.dp、圆角 24.dp 的横向迷你胶囊。
+ * - 收起态：通过 AnimatedContent + spring 平滑收缩为高 48.dp、圆角 24.dp 的横向迷你胶囊，
+ *   可选附带迷你快捷按钮（如番茄钟收起态直接暂停/继续）。
  */
 @Composable
 fun DeskCardContainer(
@@ -59,6 +60,7 @@ fun DeskCardContainer(
     accentColor: Color = CozyDeskTheme.colors.primaryAccent,
     useTabularSummary: Boolean = false,
     headerAction: (@Composable () -> Unit)? = null,
+    collapsedAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -96,7 +98,6 @@ fun DeskCardContainer(
                         .fillMaxSize()
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    // 卡片顶栏：图标 + 标题 + 可选操作 + 最小化按钮
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -159,7 +160,6 @@ fun DeskCardContainer(
                 }
             }
         } else {
-            // 收起态：高 48.dp、圆角 24.dp 的横向迷你胶囊，点击即刻展开
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,7 +175,7 @@ fun DeskCardContainer(
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -212,10 +212,14 @@ fun DeskCardContainer(
                     Text(
                         text = collapsedSummary,
                         style = summaryStyle,
-                        color = deskColors.textSecondary,
+                        color = deskColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    if (collapsedAction != null) {
+                        collapsedAction()
+                    }
 
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,

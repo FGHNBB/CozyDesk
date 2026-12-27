@@ -32,39 +32,106 @@ data class CardUiState(
 )
 
 /**
- * Phase 1 番茄钟占位状态（Phase 2 接入真实状态机与前台服务）。
+ * 用户持久化偏好配置（DataStore Preferences 映射）。
  */
-data class PomodoroPreviewState(
-    val phaseLabel: String = "专注中",
-    val remainingSeconds: Int = 25 * 60,
-    val totalSeconds: Int = 25 * 60,
-    val isRunning: Boolean = false,
-    val completedSessions: Int = 2,
-    val dailyGoalSessions: Int = 6
+data class UserPreferences(
+    val isNightMode: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val visibleCards: Set<DeskCardType> = DeskCardType.entries.toSet(),
+    val collapsedCards: Set<DeskCardType> = emptySet(),
+    val focusMinutes: Int = 25,
+    val shortBreakMinutes: Int = 5,
+    val longBreakMinutes: Int = 15,
+    val enableSoundAlert: Boolean = true,
+    val enableVibration: Boolean = true,
+    val activeFocusTaskId: Long? = null
 ) {
-    val progress: Float
-        get() = if (totalSeconds <= 0) 0f else (remainingSeconds.toFloat() / totalSeconds).coerceIn(0f, 1f)
+    val themeMode: ThemeMode
+        get() = if (isNightMode) ThemeMode.NIGHT else ThemeMode.DAY
 
-    val formattedTime: String
-        get() {
-            val minutes = (remainingSeconds / 60).coerceAtLeast(0)
-            val seconds = (remainingSeconds % 60).coerceAtLeast(0)
-            return "%02d:%02d".format(minutes, seconds)
-        }
+    fun toCardStates(): Map<DeskCardType, CardUiState> = DeskCardType.entries.associateWith { type ->
+        CardUiState(
+            isVisible = type in visibleCards,
+            isExpanded = type !in collapsedCards
+        )
+    }
 }
 
 /**
- * Phase 1 模拟学习任务模型（Phase 2 接入 Room 持久化）。
+ * 番茄钟 4 种核心模式：专注、短休、长休、正计时。
  */
-data class StudyTaskPreview(
-    val id: String,
+enum class PomodoroMode(
+    val label: String,
+    val phaseTitle: String
+) {
+    FOCUS("专注", "专注时段"),
+    SHORT_BREAK("短休", "短暂休息"),
+    LONG_BREAK("长休", "深度长休"),
+    STOPWATCH("正计时", "沉浸正计时");
+
+    val isBreak: Boolean
+        get() = this == SHORT_BREAK || this == LONG_BREAK
+}
+
+/**
+ * 番茄钟引擎对外暴露的实时状态。
+ */
+data class PomodoroTimerState(
+    val mode: PomodoroMode = PomodoroMode.FOCUS,
+    val isRunning: Boolean = false,
+    val totalSeconds: Int = 25 * 60,
+    val displaySeconds: Int = 25 * 60,
+    val completedFocusInCycle: Int = 0,
+    val activeTaskId: Long? = null,
+    val activeTaskTitle: String? = null
+) {
+    val progress: Float
+        get() = when (mode) {
+            PomodoroMode.STOPWATCH -> (displaySeconds % 60) / 60f
+            else -> if (totalSeconds <= 0) 0f else (displaySeconds.toFloat() / totalSeconds).coerceIn(0f, 1f)
+        }
+
+    val formattedTime: String
+        get() {
+            val safe = displaySeconds.coerceAtLeast(0)
+            val hours = safe / 3600
+            val minutes = (safe % 3600) / 60
+            val seconds = safe % 60
+            return if (hours > 0) {
+                "%d:%02d:%02d".format(hours, minutes, seconds)
+            } else {
+                "%02d:%02d".format(minutes, seconds)
+            }
+        }
+
+    val canRecordStopwatch: Boolean
+        get() = mode == PomodoroMode.STOPWATCH && displaySeconds > 0
+}
+
+/**
+ * 学习任务领域模型（对应 Room `tasks` 表）。
+ */
+data class StudyTask(
+    val id: Long = 0L,
     val title: String,
-    val tag: String,
-    val completedPomodoros: Int,
-    val estimatedPomodoros: Int,
+    val subjectTag: String? = null,
+    val estimatedPomodoros: Int = 1,
+    val completedPomodoros: Int = 0,
     val isCompleted: Boolean = false,
-    val isActiveFocus: Boolean = false
+    val createdAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null
 )
+
+/**
+ * 今日响应式专注统计（按本地自然日 00:00 起始汇总）。
+ */
+data class TodayFocusStats(
+    val completedPomodoros: Int = 0,
+    val totalFocusSeconds: Int = 0
+) {
+    val totalFocusMinutes: Int
+        get() = totalFocusSeconds / 60
+}
 
 /**
  * 音乐播放器音源类型（Phase 3 本地 SAF + Phase 4 网易云自建 API）。
@@ -75,7 +142,7 @@ enum class MusicSourceType(val label: String) {
 }
 
 /**
- * Phase 1 音乐播放器占位状态。
+ * 音乐播放器占位状态（Phase 3 接入 Media3）。
  */
 data class MusicPlayerPreviewState(
     val source: MusicSourceType = MusicSourceType.LOCAL,
@@ -88,7 +155,7 @@ data class MusicPlayerPreviewState(
 )
 
 /**
- * Phase 1 白噪音音轨占位模型（Phase 3 接入 Media3 多音轨无缝混音）。
+ * 白噪音音轨占位模型（Phase 3 接入 Media3 多音轨无缝混音）。
  */
 data class WhiteNoiseChannelPreview(
     val id: String,

@@ -14,7 +14,7 @@ coroutines = "1.10.1"
 # Reserved for Phase 2: DI & Local Persistence
 hilt = "2.55"
 hiltNavigationCompose = "1.2.0"
-room = "2.6.1"
+room = "2.7.1"
 datastore = "1.1.2"
 
 # Reserved for Phase 3: Media3 Audio & White Noise Mixer

@@ -3,32 +3,47 @@ package com.cozydesk.app.ui.workspace
 import com.cozydesk.app.domain.model.CardUiState
 import com.cozydesk.app.domain.model.DeskCardType
 import com.cozydesk.app.domain.model.MusicPlayerPreviewState
-import com.cozydesk.app.domain.model.PomodoroPreviewState
-import com.cozydesk.app.domain.model.StudyTaskPreview
+import com.cozydesk.app.domain.model.PomodoroTimerState
+import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.ThemeMode
+import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseChannelPreview
 
 /**
  * 沉浸式书桌主界面单一可信状态树 (UDF)。
  */
 data class WorkspaceUiState(
-    val themeMode: ThemeMode = ThemeMode.DAY,
-    val isKeepScreenOn: Boolean = true,
+    val preferences: UserPreferences = UserPreferences(),
     val isMinimalFocusMode: Boolean = false,
-    val cardStates: Map<DeskCardType, CardUiState> = emptyMap(),
-    val pomodoro: PomodoroPreviewState = PomodoroPreviewState(),
-    val tasks: List<StudyTaskPreview> = emptyList(),
+    val pomodoro: PomodoroTimerState = PomodoroTimerState(),
+    val todayStats: TodayFocusStats = TodayFocusStats(),
+    val tasks: List<StudyTask> = emptyList(),
     val musicPlayer: MusicPlayerPreviewState = MusicPlayerPreviewState(),
     val whiteNoiseChannels: List<WhiteNoiseChannelPreview> = emptyList(),
-    val selectedNoiseChannelId: String = "rain"
+    val selectedNoiseChannelId: String = "rain",
+    val bannerMessage: String? = null
 ) {
+    val themeMode: ThemeMode
+        get() = preferences.themeMode
+
+    val isKeepScreenOn: Boolean
+        get() = preferences.keepScreenOn
+
+    val cardStates: Map<DeskCardType, CardUiState>
+        get() = preferences.toCardStates()
+
     fun cardState(type: DeskCardType): CardUiState =
         cardStates[type] ?: CardUiState(isVisible = true, isExpanded = true)
 
-    val activeFocusTaskTitle: String
-        get() = tasks.firstOrNull { it.isActiveFocus && !it.isCompleted }?.title
-            ?: tasks.firstOrNull { !it.isCompleted }?.title
-            ?: "今日任务已全部完成"
+    val activeTasks: List<StudyTask>
+        get() = tasks.filter { !it.isCompleted }
+
+    val completedTasks: List<StudyTask>
+        get() = tasks.filter { it.isCompleted }
+
+    val activeFocusTask: StudyTask?
+        get() = tasks.firstOrNull { it.id == preferences.activeFocusTaskId && !it.isCompleted }
 
     val activeWhiteNoiseSummary: String
         get() {
