@@ -1,18 +1,19 @@
 package com.cozydesk.app.core.di
 
 import android.content.Context
+import com.cozydesk.app.core.audio.MusicPlayerController
+import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
 import com.cozydesk.app.data.repository.FocusSessionRepository
-import com.cozydesk.app.data.repository.InMemoryWorkspaceRepository
+import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
-import com.cozydesk.app.data.repository.WorkspaceRepository
 
 /**
  * 轻量级应用依赖容器（手动依赖注入，零额外编译器开销）。
- * 为 ViewModel 与 PomodoroForegroundService 提供统一的 Repository 与计时引擎单例。
+ * 为 ViewModel 与后台服务提供统一的数据库、仓库、计时引擎与音频引擎单例。
  */
 class AppContainer(context: Context) {
 
@@ -34,8 +35,12 @@ class AppContainer(context: Context) {
         FocusSessionRepository(database.focusSessionDao())
     }
 
-    val workspacePreviewRepository: WorkspaceRepository by lazy {
-        InMemoryWorkspaceRepository()
+    val localMusicRepository: LocalMusicRepository by lazy {
+        LocalMusicRepository(
+            context = appContext,
+            localTrackDao = database.localTrackDao(),
+            preferencesRepository = userPreferencesRepository
+        )
     }
 
     val pomodoroAlertHelper: PomodoroAlertHelper by lazy {
@@ -50,5 +55,13 @@ class AppContainer(context: Context) {
             focusSessionRepository = focusSessionRepository,
             alertHelper = pomodoroAlertHelper
         )
+    }
+
+    val musicPlayerController: MusicPlayerController by lazy {
+        MusicPlayerController(appContext)
+    }
+
+    val whiteNoiseMixerEngine: WhiteNoiseMixerEngine by lazy {
+        WhiteNoiseMixerEngine(appContext)
     }
 }
