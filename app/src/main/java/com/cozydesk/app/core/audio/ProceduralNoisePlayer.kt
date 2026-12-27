@@ -38,6 +38,9 @@ class ProceduralNoisePlayer(
     @Volatile
     private var shouldPlay: Boolean = false
 
+    @Volatile
+    private var activeAudioTrack: AudioTrack? = null
+
     private var streamJob: Job? = null
 
     fun setVolume(volume: Float) {
@@ -60,6 +63,10 @@ class ProceduralNoisePlayer(
     fun stop() {
         synchronized(lock) {
             shouldPlay = false
+            runCatching {
+                activeAudioTrack?.pause()
+                activeAudioTrack?.flush()
+            }
             streamJob?.cancel()
             streamJob = null
         }
@@ -68,6 +75,10 @@ class ProceduralNoisePlayer(
     fun release() {
         synchronized(lock) {
             shouldPlay = false
+            runCatching {
+                activeAudioTrack?.pause()
+                activeAudioTrack?.flush()
+            }
             streamJob?.cancel()
             streamJob = null
             scope.cancel()
@@ -111,6 +122,7 @@ class ProceduralNoisePlayer(
         val generator = createGenerator(noiseId)
         val pcmBuffer = ShortArray(CHUNK_SAMPLES)
         var currentGain = 0f
+        activeAudioTrack = audioTrack
 
         try {
             audioTrack.play()
@@ -147,6 +159,9 @@ class ProceduralNoisePlayer(
         } catch (_: Throwable) {
             // 停止或音频路由切换时静默退出，绝不向上抛出崩溃
         } finally {
+            if (activeAudioTrack === audioTrack) {
+                activeAudioTrack = null
+            }
             runCatching {
                 if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
                     audioTrack.pause()

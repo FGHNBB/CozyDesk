@@ -6,11 +6,13 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.cozydesk.app.domain.contract.StreamResolutionResult
@@ -72,6 +74,7 @@ class MusicPlayerController(
     val invalidTrackUris: SharedFlow<String> = _invalidTrackUris.asSharedFlow()
 
     private val skipGuard = PlaybackSkipGuard(hardMaxSkips = DEFAULT_MAX_CONSECUTIVE_SKIPS)
+    private val retryPolicy = NeteaseStreamRetryPolicy(maxRetriesPerTrack = 1)
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -101,6 +104,7 @@ class MusicPlayerController(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 skipGuard.reset()
+                retryPolicy.reset()
                 startPositionTicker()
                 if (activePlaybackSource == TrackSource.NETEASE) {
                     maybePrefetchNextNeteaseTrack()
@@ -117,6 +121,7 @@ class MusicPlayerController(
                 Player.STATE_READY -> {
                     if (controller.isPlaying || controller.playWhenReady) {
                         skipGuard.reset()
+                        retryPolicy.reset()
                         if (activePlaybackSource == TrackSource.NETEASE) {
                             maybePrefetchNextNeteaseTrack()
                         }
@@ -150,7 +155,7 @@ class MusicPlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            handlePlaybackError()
+            handlePlaybackError(error)
         }
     }
 
@@ -192,7 +197,9 @@ class MusicPlayerController(
                         authorizedFolders = authorizedFolders,
                         isScanning = isScanning,
                         selectedFolderUri = validSelectedFolder,
-                        currentIndex = resolveDisplayedIndex(updatedPlaylist, state.currentTrack)
+                        currentIndex = resolveDisplayedIndex(updatedPlaylist, state.currentTrack),
+                        localTrackCount = tracks.size,
+                        activeQueueSize = activePlaybackQueue.size
                     )
                 }
                 return@runOnMain
@@ -238,7 +245,9 @@ class MusicPlayerController(
                         sameTrack && state.durationMs > 0L -> state.durationMs
                         else -> resolvedTrack.durationMs
                     },
-                    positionMs = if (sameTrack) state.positionMs else 0L
+                    positionMs = if (sameTrack) state.positionMs else 0L,
+                    localTrackCount = tracks.size,
+                    activeQueueSize = activePlaybackQueue.size
                 )
             }
 
@@ -287,7 +296,9 @@ class MusicPlayerController(
                         } else {
                             resolvedTrack?.durationMs ?: 0L
                         },
-                        positionMs = if (existingTrack != null) state.positionMs else 0L
+                        positionMs = if (existingTrack != null) state.positionMs else 0L,
+                        localTrackCount = localTracks.size,
+                        activeQueueSize = activePlaybackQueue.size
                     )
                 }
             }
@@ -311,7 +322,9 @@ class MusicPlayerController(
                     } else {
                         resolvedTrack?.durationMs ?: 0L
                     },
-                    positionMs = if (state.currentTrack != null) state.positionMs else 0L
+                    positionMs = if (state.currentTrack != null) state.positionMs else 0L,
+                    localTrackCount = localTracks.size,
+                    activeQueueSize = activePlaybackQueue.size
                 )
             }
         }
@@ -664,7 +677,9 @@ class MusicPlayerController(
                 currentIndex = resolveDisplayedIndex(displayed, targetTrack),
                 currentTrack = targetTrack,
                 positionMs = 0L,
-                durationMs = targetTrack.durationMs
+                durationMs = targetTrack.durationMs,
+                localTrackCount = localTracks.size,
+                activeQueueSize = activePlaybackQueue.size
             )
         }
 
@@ -703,6 +718,7 @@ class MusicPlayerController(
         stopPositionTicker()
         if (resetGuard) {
             skipGuard.reset()
+            retryPolicy.reset()
         }
 
         val requestId = ++neteaseRequestSequence
@@ -718,7 +734,9 @@ class MusicPlayerController(
                 currentTrack = targetTrack,
                 isPlaying = false,
                 positionMs = 0L,
-                durationMs = targetTrack.durationMs
+                durationMs = targetTrack.durationMs,
+                localTrackCount = localTracks.size,
+                activeQueueSize = activePlaybackQueue.size
             )
         }
 
@@ -888,16 +906,19 @@ class MusicPlayerController(
         }
     }
 
-    private fun handlePlaybackError() {
+    private fun handlePlaybackError(error: PlaybackException) {
         val controller = mediaController ?: return
         if (activePlaybackSource == TrackSource.NETEASE) {
-            handleNeteasePlaybackError(controller)
+            handleNeteasePlaybackError(controller, error)
         } else {
             handleLocalPlaybackError(controller)
         }
     }
 
-    private fun handleNeteasePlaybackError(controller: MediaController) {
+    private fun handleNeteasePlaybackError(
+        controller: MediaController,
+        error: PlaybackException
+    ) {
         prefetchJob?.cancel()
         prefetchJob = null
 
@@ -905,6 +926,19 @@ class MusicPlayerController(
         val failedTrack = activeNeteaseTrack
             ?: queue.getOrNull(activePlaybackIndex)
             ?: _state.value.currentTrack?.takeIf { it.source == TrackSource.NETEASE }
+
+        // Phase 5: 网易云直链首次遇 403/失效错误时，先静默失效缓存并重新解析重试同一首歌一次
+        val trackKey = failedTrack?.trackKey().orEmpty()
+        val isRecoverable = isRecoverableNeteaseStreamError(error)
+        if (failedTrack != null &&
+            activePlaybackIndex in queue.indices &&
+            retryPolicy.tryConsumeRetry(trackKey, isRecoverable)
+        ) {
+            runCatching { streamResolver.invalidateCachedStream(failedTrack) }
+            runCatching { controller.stop() }
+            playNeteaseTrackAt(index = activePlaybackIndex, resetGuard = false)
+            return
+        }
 
         if (failedTrack != null) {
             runCatching {
@@ -916,7 +950,7 @@ class MusicPlayerController(
         }
 
         val canContinue = skipGuard.recordFailureAndCanContinue(
-            trackKey = failedTrack?.trackKey().orEmpty(),
+            trackKey = trackKey,
             playlistSize = queue.size
         )
         if (!canContinue) {
@@ -940,6 +974,26 @@ class MusicPlayerController(
 
         runCatching { controller.stop() }
         playNeteaseTrackAt(index = nextIndex, resetGuard = false)
+    }
+
+    private fun isRecoverableNeteaseStreamError(error: PlaybackException): Boolean {
+        var cause: Throwable? = error.cause
+        var depth = 0
+        while (cause != null && depth < 6) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                return NeteaseStreamRetryPolicy.isRecoverableHttpStatus(cause.responseCode)
+            }
+            cause = cause.cause
+            depth++
+        }
+        return when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> true
+            else -> false
+        }
     }
 
     private fun handleLocalPlaybackError(controller: MediaController) {
@@ -1000,6 +1054,7 @@ class MusicPlayerController(
 
     private fun stopPlaybackForCircuitBreaker(notice: String?) {
         skipGuard.reset()
+        retryPolicy.reset()
         cancelNeteaseJobs()
         stopPositionTicker()
         runCatching {
@@ -1232,7 +1287,9 @@ class MusicPlayerController(
                     currentTrack = resolvedTrack,
                     isPlaying = controller.isPlaying,
                     positionMs = clampedPosition,
-                    durationMs = resolvedDuration
+                    durationMs = resolvedDuration,
+                    localTrackCount = localTracks.size,
+                    activeQueueSize = activePlaybackQueue.size
                 )
             }
             return
@@ -1276,7 +1333,9 @@ class MusicPlayerController(
                 currentTrack = resolvedTrack,
                 isPlaying = controller.isPlaying,
                 positionMs = clampedPosition,
-                durationMs = resolvedDuration
+                durationMs = resolvedDuration,
+                localTrackCount = localTracks.size,
+                activeQueueSize = activePlaybackQueue.size
             )
         }
     }
@@ -1399,7 +1458,7 @@ class MusicPlayerController(
                 path.startsWith("http://") ||
                 path.startsWith("https://")
             ) {
-                Uri.parse(path)
+                path.toUri()
             } else {
                 Uri.fromFile(File(path))
             }
@@ -1408,7 +1467,7 @@ class MusicPlayerController(
 
         return MediaItem.Builder()
             .setMediaId(trackKey())
-            .setUri(Uri.parse(resolvedUri))
+            .setUri(resolvedUri.toUri())
             .setMediaMetadata(metadataBuilder.build())
             .build()
     }

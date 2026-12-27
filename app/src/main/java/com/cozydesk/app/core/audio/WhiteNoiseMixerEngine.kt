@@ -1,10 +1,19 @@
 package com.cozydesk.app.core.audio
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes as AndroidAudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -41,6 +50,70 @@ class WhiteNoiseMixerEngine(context: Context) {
     private val channels = mutableMapOf<WhiteNoiseId, NoiseChannelPlayer>()
     private var isReleased = false
 
+    // Phase 5: ColorOS 独立前台服务保活与来电/音频打断自动 Ducking/暂停恢复
+    private var isExternalMusicPlaying = false
+    private var isExternalPomodoroRunning = false
+    private var isStandaloneFgsRunning = false
+    private var isPausedByInterruption = false
+    private var interruptionGainMultiplier = 1f
+
+    private val audioManager: AudioManager? =
+        appContext.getSystemService(AudioManager::class.java)
+
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+            evaluateSystemAudioInterruption(configs)
+        }
+    }
+
+    private val modeChangedListener: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        AudioManager.OnModeChangedListener {
+            evaluateSystemAudioInterruption(
+                runCatching { audioManager?.activePlaybackConfigurations.orEmpty() }
+                    .getOrDefault(emptyList())
+            )
+        }
+    } else {
+        null
+    }
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                // 耳机意外断开时关闭白噪音，防止教室/图书馆突然外放
+                if (_state.value.hasActiveTrack) {
+                    turnOffAll()
+                }
+            }
+        }
+    }
+
+    private var receiversRegistered = false
+
+    init {
+        registerInterruptionMonitors()
+    }
+
+    /**
+     * 同步外部保活状态：仅在「开启白噪音、未播音乐、未运行番茄钟」时挂载低打扰独立前台服务。
+     */
+    fun updateExternalKeepAliveState(
+        isMusicPlaying: Boolean,
+        isPomodoroRunning: Boolean
+    ) {
+        synchronized(lock) {
+            if (isReleased) return
+            if (isExternalMusicPlaying == isMusicPlaying &&
+                isExternalPomodoroRunning == isPomodoroRunning
+            ) {
+                return
+            }
+            isExternalMusicPlaying = isMusicPlaying
+            isExternalPomodoroRunning = isPomodoroRunning
+            syncStandaloneForegroundServiceLocked(_state.value)
+        }
+    }
+
     /**
      * 从持久化偏好恢复 6 路白噪音的开关、独立音量与总音量。
      */
@@ -67,6 +140,7 @@ class WhiteNoiseMixerEngine(context: Context) {
             )
             _state.value = newState
             syncAllChannelsLocked(newState)
+            syncStandaloneForegroundServiceLocked(newState)
         }
     }
 
@@ -115,6 +189,7 @@ class WhiteNoiseMixerEngine(context: Context) {
                 track = newState.trackOf(id),
                 masterVolume = newState.masterVolume
             )
+            syncStandaloneForegroundServiceLocked(newState)
         }
     }
 
@@ -146,16 +221,22 @@ class WhiteNoiseMixerEngine(context: Context) {
             )
             _state.value = newState
             channels.values.forEach { it.stop() }
+            syncStandaloneForegroundServiceLocked(newState)
         }
     }
 
     /**
-     * 释放全部底层 ExoPlayer / AudioTrack 音频资源。
+     * 释放全部底层 ExoPlayer / AudioTrack 音频资源与系统音频监听。
      */
     fun release() {
         synchronized(lock) {
             if (isReleased) return
             isReleased = true
+            unregisterInterruptionMonitors()
+            if (isStandaloneFgsRunning) {
+                isStandaloneFgsRunning = false
+                WhiteNoiseForegroundService.stop(appContext)
+            }
             channels.values.forEach { it.release() }
             channels.clear()
             _state.value = _state.value.copy(
@@ -184,6 +265,7 @@ class WhiteNoiseMixerEngine(context: Context) {
             track = newState.trackOf(id),
             masterVolume = newState.masterVolume
         )
+        syncStandaloneForegroundServiceLocked(newState)
     }
 
     private fun syncAllChannelsLocked(state: WhiteNoiseState) {
@@ -193,13 +275,103 @@ class WhiteNoiseMixerEngine(context: Context) {
     }
 
     private fun applyChannelStateLocked(track: WhiteNoiseTrack, masterVolume: Float) {
-        val effectiveVolume = (track.volume * masterVolume).coerceIn(0f, 1f)
-        if (track.isEnabled && track.volume > ENABLE_THRESHOLD) {
+        val effectiveVolume = (track.volume * masterVolume * interruptionGainMultiplier)
+            .coerceIn(0f, 1f)
+        if (track.isEnabled && track.volume > ENABLE_THRESHOLD && !isPausedByInterruption) {
             val player = getOrCreateChannelLocked(track.id)
             player.setVolume(effectiveVolume)
             player.start()
         } else {
             channels[track.id]?.stop()
+        }
+    }
+
+    private fun syncStandaloneForegroundServiceLocked(state: WhiteNoiseState) {
+        val shouldRun = state.hasActiveTrack &&
+            !isExternalMusicPlaying &&
+            !isExternalPomodoroRunning
+        if (shouldRun && !isStandaloneFgsRunning) {
+            isStandaloneFgsRunning = true
+            WhiteNoiseForegroundService.startOrSync(appContext)
+        } else if (!shouldRun && isStandaloneFgsRunning) {
+            isStandaloneFgsRunning = false
+            WhiteNoiseForegroundService.stop(appContext)
+        }
+    }
+
+    private fun registerInterruptionMonitors() {
+        runCatching {
+            audioManager?.registerAudioPlaybackCallback(playbackCallback, mainHandler)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (modeChangedListener as? AudioManager.OnModeChangedListener)?.let { listener ->
+                    audioManager?.addOnModeChangedListener(
+                        ContextCompat.getMainExecutor(appContext),
+                        listener
+                    )
+                }
+            }
+            ContextCompat.registerReceiver(
+                appContext,
+                becomingNoisyReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiversRegistered = true
+        }
+    }
+
+    private fun unregisterInterruptionMonitors() {
+        if (!receiversRegistered) return
+        receiversRegistered = false
+        runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (modeChangedListener as? AudioManager.OnModeChangedListener)?.let { listener ->
+                runCatching { audioManager?.removeOnModeChangedListener(listener) }
+            }
+        }
+        runCatching { appContext.unregisterReceiver(becomingNoisyReceiver) }
+    }
+
+    /**
+     * 零音频焦点冲突的来电/响铃/导航提示监测：
+     * - 来电、通话、闹钟期间温和暂停白噪音，结束后自动恢复；
+     * - 导航播报/语音助手期间自动 Ducking 至 25% 音量，播报结束后平滑恢复 100%；
+     * - 本应用书桌音乐使用 USAGE_MEDIA，绝不触发白噪音暂停或压低。
+     */
+    private fun evaluateSystemAudioInterruption(configs: List<AudioPlaybackConfiguration>) {
+        synchronized(lock) {
+            if (isReleased) return
+            val mode = runCatching { audioManager?.mode ?: AudioManager.MODE_NORMAL }
+                .getOrDefault(AudioManager.MODE_NORMAL)
+            val inPhoneOrCallMode = mode == AudioManager.MODE_RINGTONE ||
+                mode == AudioManager.MODE_IN_CALL ||
+                mode == AudioManager.MODE_IN_COMMUNICATION
+
+            var shouldPause = inPhoneOrCallMode
+            var shouldDuck = false
+
+            for (cfg in configs) {
+                when (cfg.audioAttributes.usage) {
+                    AndroidAudioAttributes.USAGE_VOICE_COMMUNICATION,
+                    AndroidAudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING,
+                    AndroidAudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+                    AndroidAudioAttributes.USAGE_ALARM -> {
+                        shouldPause = true
+                    }
+                    AndroidAudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+                    AndroidAudioAttributes.USAGE_ASSISTANT -> {
+                        shouldDuck = true
+                    }
+                }
+            }
+
+            val nextGain = if (shouldDuck && !shouldPause) DUCK_GAIN_MULTIPLIER else 1f
+            if (shouldPause == isPausedByInterruption && nextGain == interruptionGainMultiplier) {
+                return
+            }
+            isPausedByInterruption = shouldPause
+            interruptionGainMultiplier = nextGain
+            syncAllChannelsLocked(_state.value)
         }
     }
 
@@ -308,7 +480,7 @@ class WhiteNoiseMixerEngine(context: Context) {
                 .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
                 .build()
 
-            val rawUri = Uri.parse("android.resource://${appContext.packageName}/$rawResId")
+            val rawUri = "android.resource://${appContext.packageName}/$rawResId".toUri()
             return runCatching {
                 ExoPlayer.Builder(appContext)
                     .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
@@ -336,5 +508,6 @@ class WhiteNoiseMixerEngine(context: Context) {
     companion object {
         private const val DEFAULT_TRACK_VOLUME = 0.5f
         private const val ENABLE_THRESHOLD = 0.005f
+        private const val DUCK_GAIN_MULTIPLIER = 0.25f
     }
 }

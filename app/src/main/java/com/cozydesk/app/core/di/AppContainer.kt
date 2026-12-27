@@ -7,13 +7,20 @@ import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
 import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
+import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.contract.NeteaseDataSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * 轻量级应用依赖容器（手动依赖注入，零额外编译器开销）。
@@ -22,6 +29,7 @@ import kotlinx.coroutines.flow.first
 class AppContainer(context: Context) {
 
     private val appContext: Context = context.applicationContext
+    private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val database: CozyDeskDatabase by lazy {
         CozyDeskDatabase.create(appContext)
@@ -29,6 +37,10 @@ class AppContainer(context: Context) {
 
     val userPreferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
+    }
+
+    val customWallpaperManager: CustomWallpaperManager by lazy {
+        CustomWallpaperManager(appContext)
     }
 
     val taskRepository: TaskRepository by lazy {
@@ -79,6 +91,23 @@ class AppContainer(context: Context) {
     }
 
     val whiteNoiseMixerEngine: WhiteNoiseMixerEngine by lazy {
-        WhiteNoiseMixerEngine(appContext)
+        WhiteNoiseMixerEngine(appContext).also { mixer ->
+            // 全局监听音乐播放与番茄钟运行态，仅在纯白噪音场景下挂载独立前台服务防 ColorOS 冻结
+            containerScope.launch {
+                combine(
+                    musicPlayerController.state,
+                    pomodoroEngine.state
+                ) { musicState, timerState ->
+                    musicState.isPlaying to timerState.isRunning
+                }
+                    .distinctUntilChanged()
+                    .collect { (isMusicPlaying, isPomodoroRunning) ->
+                        mixer.updateExternalKeepAliveState(
+                            isMusicPlaying = isMusicPlaying,
+                            isPomodoroRunning = isPomodoroRunning
+                        )
+                    }
+            }
+        }
     }
 }
