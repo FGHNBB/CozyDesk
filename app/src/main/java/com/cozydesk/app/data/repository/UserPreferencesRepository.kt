@@ -9,14 +9,19 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.DeskCardType
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 private val Context.cozyDeskDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -30,6 +35,11 @@ class UserPreferencesRepository(
     context: Context
 ) {
     private val dataStore: DataStore<Preferences> = context.applicationContext.cozyDeskDataStore
+
+    private val cookieJson: Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     private object Keys {
         val IS_NIGHT_MODE = booleanPreferencesKey("is_night_mode")
@@ -51,6 +61,14 @@ class UserPreferencesRepository(
         val ENABLED_WHITE_NOISES = stringSetPreferencesKey("enabled_white_noises")
         val WHITE_NOISE_VOLUMES = stringSetPreferencesKey("white_noise_volumes")
         val AUTHORIZED_MUSIC_FOLDERS = stringSetPreferencesKey("authorized_music_folders")
+
+        // Phase 4: 网易云直连 Cookie、账号信息、音质档位与 VIP 试听跳过偏好
+        val NETEASE_COOKIES = stringPreferencesKey("netease_cookies")
+        val NETEASE_UID = longPreferencesKey("netease_uid")
+        val NETEASE_NICKNAME = stringPreferencesKey("netease_nickname")
+        val NETEASE_AVATAR_URL = stringPreferencesKey("netease_avatar_url")
+        val NETEASE_QUALITY_LEVEL = stringPreferencesKey("netease_quality_level")
+        val SKIP_VIP_PREVIEW = booleanPreferencesKey("skip_vip_preview")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -73,6 +91,12 @@ class UserPreferencesRepository(
 
             val activeTaskId = prefs[Keys.ACTIVE_FOCUS_TASK_ID]?.takeIf { it > 0L }
             val whiteNoiseVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES])
+            val neteaseCookies = decodeNeteaseCookies(prefs[Keys.NETEASE_COOKIES])
+            val neteaseUid = prefs[Keys.NETEASE_UID]?.takeIf { it > 0L }
+            val neteaseNickname = prefs[Keys.NETEASE_NICKNAME]?.takeIf { it.isNotBlank() }
+            val neteaseAvatarUrl = prefs[Keys.NETEASE_AVATAR_URL]?.takeIf { it.isNotBlank() }
+            val neteaseQuality = NeteaseQualityLevel.fromApiValue(prefs[Keys.NETEASE_QUALITY_LEVEL]).apiValue
+            val skipVipPreview = prefs[Keys.SKIP_VIP_PREVIEW] ?: true
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
@@ -91,7 +115,13 @@ class UserPreferencesRepository(
                 whiteNoiseMasterVolume = (prefs[Keys.WHITE_NOISE_MASTER_VOLUME] ?: 0.7f).coerceIn(0f, 1f),
                 enabledWhiteNoises = prefs[Keys.ENABLED_WHITE_NOISES] ?: emptySet(),
                 whiteNoiseVolumes = whiteNoiseVolumes,
-                authorizedMusicFolders = prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet()
+                authorizedMusicFolders = prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet(),
+                neteaseCookies = neteaseCookies,
+                neteaseUid = neteaseUid,
+                neteaseNickname = neteaseNickname,
+                neteaseAvatarUrl = neteaseAvatarUrl,
+                neteaseQualityLevel = neteaseQuality,
+                skipVipPreview = skipVipPreview
             )
         }
 
@@ -218,6 +248,95 @@ class UserPreferencesRepository(
             prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] = updated
         }
     }
+
+    // --- Phase 4: 网易云直连偏好持久化 ---
+
+    suspend fun saveNeteaseCookies(cookies: Map<String, String>) {
+        val cleaned = cookies
+            .filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
+        dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.NETEASE_COOKIES)
+            } else {
+                prefs[Keys.NETEASE_COOKIES] = encodeNeteaseCookies(cleaned)
+            }
+        }
+    }
+
+    suspend fun mergeNeteaseCookies(newCookies: Map<String, String>) {
+        val cleaned = newCookies
+            .filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
+        if (cleaned.isEmpty()) return
+        dataStore.edit { prefs ->
+            val merged = decodeNeteaseCookies(prefs[Keys.NETEASE_COOKIES]).toMutableMap()
+            merged.putAll(cleaned)
+            prefs[Keys.NETEASE_COOKIES] = encodeNeteaseCookies(merged)
+        }
+    }
+
+    suspend fun saveNeteaseAccount(uid: Long?, nickname: String?, avatarUrl: String?) {
+        dataStore.edit { prefs ->
+            if (uid == null || uid <= 0L) {
+                prefs.remove(Keys.NETEASE_UID)
+            } else {
+                prefs[Keys.NETEASE_UID] = uid
+            }
+            if (nickname.isNullOrBlank()) {
+                prefs.remove(Keys.NETEASE_NICKNAME)
+            } else {
+                prefs[Keys.NETEASE_NICKNAME] = nickname
+            }
+            if (avatarUrl.isNullOrBlank()) {
+                prefs.remove(Keys.NETEASE_AVATAR_URL)
+            } else {
+                prefs[Keys.NETEASE_AVATAR_URL] = avatarUrl
+            }
+        }
+    }
+
+    suspend fun setNeteasePublicUid(uid: Long?) {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.NETEASE_COOKIES)
+            prefs.remove(Keys.NETEASE_NICKNAME)
+            prefs.remove(Keys.NETEASE_AVATAR_URL)
+            if (uid == null || uid <= 0L) {
+                prefs.remove(Keys.NETEASE_UID)
+            } else {
+                prefs[Keys.NETEASE_UID] = uid
+            }
+        }
+    }
+
+    suspend fun clearNeteaseAuth() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.NETEASE_COOKIES)
+            prefs.remove(Keys.NETEASE_UID)
+            prefs.remove(Keys.NETEASE_NICKNAME)
+            prefs.remove(Keys.NETEASE_AVATAR_URL)
+        }
+    }
+
+    suspend fun setNeteaseQualityLevel(level: NeteaseQualityLevel) {
+        dataStore.edit { prefs ->
+            prefs[Keys.NETEASE_QUALITY_LEVEL] = level.apiValue
+        }
+    }
+
+    suspend fun setSkipVipPreview(skip: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SKIP_VIP_PREVIEW] = skip
+        }
+    }
+
+    private fun decodeNeteaseCookies(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            cookieJson.decodeFromString<Map<String, String>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeNeteaseCookies(cookies: Map<String, String>): String =
+        cookieJson.encodeToString(cookies)
 
     private fun parseWhiteNoiseVolumes(entries: Set<String>?): Map<String, Float> {
         if (entries.isNullOrEmpty()) return emptyMap()
