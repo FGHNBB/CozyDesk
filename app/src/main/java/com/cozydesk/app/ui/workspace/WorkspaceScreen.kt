@@ -40,6 +40,7 @@ import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
 import com.cozydesk.app.ui.workspace.panels.DeskPomodoroWidget
 import com.cozydesk.app.ui.workspace.panels.FloatingTopBar
 import com.cozydesk.app.ui.workspace.panels.MusicStationDrawer
+import com.cozydesk.app.ui.workspace.panels.NeteaseQrLoginDialog
 import com.cozydesk.app.ui.workspace.panels.PlannerFullView
 import com.cozydesk.app.ui.workspace.panels.PureFullscreenOverlay
 import com.cozydesk.app.ui.workspace.panels.QuickPlannerOverlay
@@ -172,6 +173,7 @@ fun WorkspaceScreen(
                                     SettingsFullView(
                                         preferences = uiState.preferences,
                                         musicState = uiState.musicState,
+                                        neteaseState = uiState.neteaseState,
                                         onUpdateFocusMinutes = actions.onUpdateFocusMinutes,
                                         onUpdateShortBreakMinutes = actions.onUpdateShortBreakMinutes,
                                         onUpdateLongBreakMinutes = actions.onUpdateLongBreakMinutes,
@@ -181,7 +183,13 @@ fun WorkspaceScreen(
                                         onImportMusicFolder = actions.onImportMusicFolder,
                                         onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
                                         onRescanFolders = actions.onRescanFolders,
-                                        onRemoveFolder = actions.onRemoveFolder
+                                        onRemoveFolder = actions.onRemoveFolder,
+                                        onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
+                                        onLogoutNetease = actions.onLogoutNetease,
+                                        onUpdateNeteaseQuality = actions.onUpdateNeteaseQuality,
+                                        onSetSkipVipPreview = actions.onSetSkipVipPreview,
+                                        onApplyNeteasePublicUid = actions.onApplyNeteasePublicUid,
+                                        onApplyNeteaseManualCookie = actions.onApplyNeteaseManualCookie
                                     )
                                 }
                             }
@@ -202,6 +210,7 @@ fun WorkspaceScreen(
                     MusicStationDrawer(
                         musicState = uiState.musicState,
                         whiteNoiseState = uiState.whiteNoiseState,
+                        neteaseState = uiState.neteaseState,
                         onClose = actions.onToggleMusicDrawer,
                         onOpenSettings = { actions.onSelectDestination(WorkspaceDestination.SETTINGS) },
                         onSelectMusicSource = actions.onSelectMusicSource,
@@ -218,7 +227,11 @@ fun WorkspaceScreen(
                         onToggleWhiteNoise = actions.onToggleWhiteNoise,
                         onWhiteNoiseVolumeChange = actions.onWhiteNoiseVolumeChange,
                         onWhiteNoiseMasterVolumeChange = actions.onWhiteNoiseMasterVolumeChange,
-                        onTurnOffAllWhiteNoise = actions.onTurnOffAllWhiteNoise
+                        onTurnOffAllWhiteNoise = actions.onTurnOffAllWhiteNoise,
+                        onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
+                        onSelectNeteasePlaylist = actions.onSelectNeteasePlaylist,
+                        onRefreshNeteasePlaylists = actions.onRefreshNeteasePlaylists,
+                        onPlayNeteaseTrack = actions.onPlayNeteaseTrack
                     )
                 }
             }
@@ -276,6 +289,16 @@ fun WorkspaceScreen(
             NoticeBannerPill(
                 message = message,
                 onDismiss = actions.onDismissNotice
+            )
+        }
+
+        // Layer 6: 网易云扫码登录弹窗
+        if (uiState.neteaseState.isQrDialogOpen) {
+            NeteaseQrLoginDialog(
+                qrLoginState = uiState.neteaseState.qrLoginState,
+                onDismiss = actions.onDismissNeteaseQrLogin,
+                onStopPolling = actions.onStopNeteaseQrPolling,
+                onRefreshQr = actions.onRefreshNeteaseQrLogin
             )
         }
     }

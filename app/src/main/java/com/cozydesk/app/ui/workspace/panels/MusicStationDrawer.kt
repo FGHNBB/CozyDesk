@@ -31,6 +31,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Album
@@ -38,23 +41,24 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,11 +85,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.MusicSourceType
+import com.cozydesk.app.domain.model.NeteasePlaylist
+import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PlaybackRepeatMode
 import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WhiteNoiseState
@@ -100,14 +111,15 @@ import kotlinx.coroutines.withContext
 
 /**
  * 右侧一体化磨砂专注音乐台抽屉（宽 368.dp，整栏统一 LazyColumn 顺滑滚动）：
- * 1. 上区：双源书桌音乐播放器（本地歌源 SAF 播放控制 / 网易云 Phase 4 温馨占位）；
+ * 1. 上区：双源书桌音乐播放器（本地 SAF 与网易云直连共用播放控制与封面展示）；
  * 2. 中区：6 路自然白噪音混音器（2x3 紧凑独立滑块网格 + 白噪音总音量 + 一键关闭）；
- * 3. 下区：本地歌单列表（文件夹筛选胶囊 + 导入目录 / 导入单曲 + 扫描态 / 空态引导 + 播放高亮）。
+ * 3. 下区：双源歌单列表（本地歌源 SAF 筛选与导入 / 网易云扫码登录、横向歌单与曲目列表）。
  */
 @Composable
 fun MusicStationDrawer(
     musicState: MusicPlayerState,
     whiteNoiseState: WhiteNoiseState,
+    neteaseState: NeteaseUiState,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectMusicSource: (MusicSourceType) -> Unit,
@@ -125,10 +137,18 @@ fun MusicStationDrawer(
     onWhiteNoiseVolumeChange: (WhiteNoiseId, Float) -> Unit,
     onWhiteNoiseMasterVolumeChange: (Float) -> Unit,
     onTurnOffAllWhiteNoise: () -> Unit,
+    onOpenNeteaseQrLogin: () -> Unit,
+    onSelectNeteasePlaylist: (Long) -> Unit,
+    onRefreshNeteasePlaylists: () -> Unit,
+    onPlayNeteaseTrack: (AudioTrack) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
     val filteredTracks = musicState.filteredPlaylist
+    val neteaseAccount = neteaseState.account
+    val isNeteaseConnected = neteaseAccount.isLoggedIn ||
+        neteaseAccount.isPublicUidOnly ||
+        neteaseAccount.uid != null
 
     Surface(
         modifier = modifier
@@ -199,19 +219,15 @@ fun MusicStationDrawer(
 
             // === 上区：双源播放器正文 ===
             item(key = "music_player_section") {
-                if (musicState.source == MusicSourceType.NETEASE) {
-                    NeteaseComingSoonCard(onOpenSettings = onOpenSettings)
-                } else {
-                    LocalMusicPlayerSection(
-                        musicState = musicState,
-                        onTogglePlayPause = onToggleMusicPlayPause,
-                        onSeekMusic = onSeekMusic,
-                        onSkipNext = onSkipMusicNext,
-                        onSkipPrevious = onSkipMusicPrevious,
-                        onCycleRepeatMode = onCycleRepeatMode,
-                        onVolumeChange = onMusicVolumeChange
-                    )
-                }
+                LocalMusicPlayerSection(
+                    musicState = musicState,
+                    onTogglePlayPause = onToggleMusicPlayPause,
+                    onSeekMusic = onSeekMusic,
+                    onSkipNext = onSkipMusicNext,
+                    onSkipPrevious = onSkipMusicPrevious,
+                    onCycleRepeatMode = onCycleRepeatMode,
+                    onVolumeChange = onMusicVolumeChange
+                )
             }
 
             item(key = "divider_mixer") {
@@ -229,160 +245,322 @@ fun MusicStationDrawer(
                 )
             }
 
-            // === 下区：本地歌单列表（仅在 LOCAL 模式展示，或始终展示本地歌单便于一键切换）===
+            // === 下区：按当前音源展示本地歌单或网易云直连体验 ===
             item(key = "divider_playlist") {
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
             }
 
-            item(key = "playlist_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "本地歌单 (${filteredTracks.size})",
-                            style = TabularNumberTextStyle.copy(
-                                fontSize = MaterialTheme.typography.titleSmall.fontSize
-                            ),
-                            color = deskColors.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
+            if (musicState.source == MusicSourceType.LOCAL) {
+                item(key = "playlist_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "本地歌单 (${filteredTracks.size})",
+                                style = TabularNumberTextStyle.copy(
+                                    fontSize = MaterialTheme.typography.titleSmall.fontSize
+                                ),
+                                color = deskColors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
 
-                        // 次要按钮：导入单曲
+                            // 次要按钮：导入单曲
+                            Surface(
+                                onClick = onImportSingleMusicFiles,
+                                shape = RoundedCornerShape(10.dp),
+                                color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, deskColors.cardBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AudioFile,
+                                        contentDescription = "导入单曲文件",
+                                        tint = deskColors.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "单曲",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = deskColors.textSecondary
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            // 高亮主按钮：+ 导入音乐（SAF 文件夹选择）
+                            Surface(
+                                onClick = onImportMusicFolder,
+                                shape = RoundedCornerShape(10.dp),
+                                color = deskColors.primaryAccent.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.50f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "导入音乐文件夹",
+                                        tint = deskColors.primaryAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "导入音乐",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = deskColors.primaryAccent
+                                    )
+                                }
+                            }
+                        }
+
+                        // 文件夹筛选横向胶囊（已授权目录 >= 1 时显示）
+                        if (musicState.authorizedFolders.isNotEmpty()) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                item(key = "folder_all") {
+                                    FolderFilterChip(
+                                        label = "全部",
+                                        selected = musicState.selectedFolderUri == null,
+                                        onClick = { onSelectFolderFilter(null) }
+                                    )
+                                }
+                                items(musicState.authorizedFolders, key = { it.uri }) { folder ->
+                                    FolderFilterChip(
+                                        label = folder.displayName,
+                                        selected = musicState.selectedFolderUri == folder.uri,
+                                        onClick = { onSelectFolderFilter(folder.uri) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (musicState.isScanning) {
+                    item(key = "playlist_scanning") {
                         Surface(
-                            onClick = onImportSingleMusicFiles,
-                            shape = RoundedCornerShape(10.dp),
-                            color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = deskColors.surfaceCardElevated.copy(alpha = 0.65f),
                             border = BorderStroke(1.dp, deskColors.cardBorder)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AudioFile,
-                                    contentDescription = "导入单曲文件",
-                                    tint = deskColors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = deskColors.primaryAccent,
+                                    trackColor = deskColors.trackInactive
                                 )
                                 Text(
-                                    text = "单曲",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "正在扫描本地音频与专辑封面…",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = deskColors.textSecondary
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // 高亮主按钮：+ 导入音乐（SAF 文件夹选择）
-                        Surface(
-                            onClick = onImportMusicFolder,
-                            shape = RoundedCornerShape(10.dp),
-                            color = deskColors.primaryAccent.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.50f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "导入音乐文件夹",
-                                    tint = deskColors.primaryAccent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "导入音乐",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = deskColors.primaryAccent
-                                )
-                            }
-                        }
-                    }
-
-                    // 文件夹筛选横向胶囊（已授权目录 >= 1 时显示）
-                    if (musicState.authorizedFolders.isNotEmpty()) {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            item(key = "folder_all") {
-                                FolderFilterChip(
-                                    label = "全部",
-                                    selected = musicState.selectedFolderUri == null,
-                                    onClick = { onSelectFolderFilter(null) }
-                                )
-                            }
-                            items(musicState.authorizedFolders, key = { it.uri }) { folder ->
-                                FolderFilterChip(
-                                    label = folder.displayName,
-                                    selected = musicState.selectedFolderUri == folder.uri,
-                                    onClick = { onSelectFolderFilter(folder.uri) }
-                                )
-                            }
-                        }
                     }
                 }
-            }
 
-            if (musicState.isScanning) {
-                item(key = "playlist_scanning") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = deskColors.surfaceCardElevated.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, deskColors.cardBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = deskColors.primaryAccent,
-                                trackColor = deskColors.trackInactive
+                if (filteredTracks.isEmpty() && !musicState.isScanning) {
+                    item(key = "playlist_empty") {
+                        EmptyLocalPlaylistCard(
+                            hasAuthorizedFolders = musicState.authorizedFolders.isNotEmpty(),
+                            onImportFolder = onImportMusicFolder,
+                            onImportSingleFiles = onImportSingleMusicFiles
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = filteredTracks,
+                        key = { index, track -> "${track.id}_${track.uri}_$index" }
+                    ) { index, track ->
+                        val isCurrent = musicState.currentTrack?.let { current ->
+                            current.uri == track.uri || (current.id != 0L && current.id == track.id)
+                        } == true
+                        LocalTrackRow(
+                            index = index + 1,
+                            track = track,
+                            isCurrent = isCurrent,
+                            isPlaying = isCurrent && musicState.isPlaying,
+                            onClick = { onPlayTrack(track) }
+                        )
+                    }
+                }
+            } else {
+                // === 网易云直连体验 ===
+                if (!isNeteaseConnected) {
+                    if (!neteaseState.errorMessage.isNullOrBlank()) {
+                        item(key = "netease_disconnected_error") {
+                            NeteaseErrorBannerCard(
+                                message = neteaseState.errorMessage,
+                                isRiskControl = neteaseState.isRiskControlError,
+                                onRetry = onOpenNeteaseQrLogin,
+                                onOpenSettings = onOpenSettings
                             )
+                        }
+                    }
+
+                    item(key = "netease_onboarding") {
+                        NeteaseOnboardingCard(
+                            onOpenQrLogin = onOpenNeteaseQrLogin,
+                            onOpenSettings = onOpenSettings
+                        )
+                    }
+                } else {
+                    item(key = "netease_account_header") {
+                        NeteaseAccountHeaderBar(
+                            neteaseState = neteaseState,
+                            onRefreshPlaylists = onRefreshNeteasePlaylists
+                        )
+                    }
+
+                    if (!neteaseState.errorMessage.isNullOrBlank()) {
+                        item(key = "netease_error_banner") {
+                            NeteaseErrorBannerCard(
+                                message = neteaseState.errorMessage,
+                                isRiskControl = neteaseState.isRiskControlError,
+                                onRetry = {
+                                    val selectedId = neteaseState.selectedPlaylistId
+                                    if (neteaseState.playlists.isEmpty() || selectedId == null) {
+                                        onRefreshNeteasePlaylists()
+                                    } else {
+                                        onSelectNeteasePlaylist(selectedId)
+                                    }
+                                },
+                                onOpenSettings = onOpenSettings
+                            )
+                        }
+                    }
+
+                    // 横向用户歌单卡片区
+                    item(key = "netease_playlists_strip") {
+                        when {
+                            neteaseState.isLoadingPlaylists && neteaseState.playlists.isEmpty() -> {
+                                NeteaseLoadingRowCard(message = "正在同步网易云歌单…")
+                            }
+
+                            neteaseState.playlists.isEmpty() -> {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = deskColors.surfaceCardElevated.copy(alpha = 0.56f),
+                                    border = BorderStroke(1.dp, deskColors.cardBorder)
+                                ) {
+                                    Text(
+                                        text = "暂未获取到可展示歌单，可点击上方刷新或前往设置检查账号状态。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = deskColors.textSecondary,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(
+                                        items = neteaseState.playlists,
+                                        key = { it.id }
+                                    ) { playlist ->
+                                        NeteasePlaylistCard(
+                                            playlist = playlist,
+                                            isSelected = playlist.id == neteaseState.selectedPlaylistId,
+                                            onClick = { onSelectNeteasePlaylist(playlist.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 当前选中歌单标题与曲目计数
+                    item(key = "netease_tracks_header") {
+                        val selectedName = neteaseState.playlists
+                            .firstOrNull { it.id == neteaseState.selectedPlaylistId }
+                            ?.name
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "正在扫描本地音频与专辑封面…",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = selectedName ?: "歌单曲目",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = deskColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${neteaseState.tracks.size} 首",
+                                style = TabularNumberTextStyle.copy(
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize
+                                ),
                                 color = deskColors.textSecondary
                             )
                         }
                     }
-                }
-            }
 
-            if (filteredTracks.isEmpty() && !musicState.isScanning) {
-                item(key = "playlist_empty") {
-                    EmptyLocalPlaylistCard(
-                        hasAuthorizedFolders = musicState.authorizedFolders.isNotEmpty(),
-                        onImportFolder = onImportMusicFolder,
-                        onImportSingleFiles = onImportSingleMusicFiles
-                    )
-                }
-            } else {
-                itemsIndexed(
-                    items = filteredTracks,
-                    key = { index, track -> "${track.id}_${track.uri}_$index" }
-                ) { index, track ->
-                    val isCurrent = musicState.currentTrack?.let { current ->
-                        current.uri == track.uri || (current.id != 0L && current.id == track.id)
-                    } == true
-                    LocalTrackRow(
-                        index = index + 1,
-                        track = track,
-                        isCurrent = isCurrent,
-                        isPlaying = isCurrent && musicState.isPlaying,
-                        onClick = { onPlayTrack(track) }
-                    )
+                    if (neteaseState.isLoadingTracks) {
+                        item(key = "netease_tracks_loading") {
+                            NeteaseLoadingRowCard(message = "正在加载歌单曲目…")
+                        }
+                    } else if (neteaseState.tracks.isEmpty()) {
+                        item(key = "netease_tracks_empty") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = deskColors.surfaceCardElevated.copy(alpha = 0.56f),
+                                border = BorderStroke(1.dp, deskColors.cardBorder)
+                            ) {
+                                Text(
+                                    text = if (neteaseState.selectedPlaylistId == null) {
+                                        "请选择上方歌单查看曲目"
+                                    } else {
+                                        "该歌单暂无可播放曲目"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = deskColors.textSecondary,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = neteaseState.tracks,
+                            key = { index, track -> "netease_${track.neteaseId ?: track.id}_$index" }
+                        ) { index, track ->
+                            val isCurrent = musicState.currentTrack?.let { current ->
+                                (track.neteaseId != null && current.neteaseId == track.neteaseId) ||
+                                    (current.uri.isNotBlank() && current.uri == track.uri)
+                            } == true
+                            NeteaseTrackRow(
+                                index = index + 1,
+                                track = track,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && musicState.isPlaying,
+                                onClick = { onPlayNeteaseTrack(track) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -438,7 +616,8 @@ private fun SourceSwitcherCapsule(
 }
 
 @Composable
-private fun NeteaseComingSoonCard(
+private fun NeteaseOnboardingCard(
+    onOpenQrLogin: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -470,41 +649,533 @@ private fun NeteaseComingSoonCard(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "网易云音乐 · Phase 4 即将上线",
+                text = "网易云音乐直连",
                 style = MaterialTheme.typography.titleSmall,
                 color = deskColors.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "将支持接入自建 NeteaseCloudMusicApi 同步学习歌单，并在弱网环境下平滑回退至本地歌单。",
+                text = "客户端直连同步你的学习歌单，无需自建服务器；断网或受限时本地歌源与白噪音混音不受影响。",
                 style = MaterialTheme.typography.bodySmall,
-                color = deskColors.textSecondary
+                color = deskColors.textSecondary,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onOpenQrLogin,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = deskColors.primaryAccent,
+                    contentColor = deskColors.onPrimaryAccent
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.QrCode2,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "网易云扫码登录",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = deskColors.primaryAccent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.45f))
+                color = deskColors.surfaceCard,
+                border = BorderStroke(1.dp, deskColors.cardBorder)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = null,
-                        tint = deskColors.primaryAccent,
+                        tint = deskColors.textSecondary,
                         modifier = Modifier.size(15.dp)
                     )
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "前往设置查看 API 预留",
+                        text = "填 UID / 手动 Cookie",
                         style = MaterialTheme.typography.labelMedium,
-                        color = deskColors.primaryAccent
+                        color = deskColors.textSecondary
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NeteaseAccountHeaderBar(
+    neteaseState: NeteaseUiState,
+    onRefreshPlaylists: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val account = neteaseState.account
+    val displayTitle = when {
+        !account.nickname.isNullOrBlank() -> account.nickname
+        account.uid != null -> "公开 UID: ${account.uid}"
+        else -> "网易云歌单"
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(30.dp),
+            shape = CircleShape,
+            color = deskColors.primaryAccent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, deskColors.cardBorder)
+        ) {
+            WarmAvatarImage(
+                url = account.avatarUrl,
+                contentDescription = displayTitle
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayTitle,
+                style = if (account.nickname.isNullOrBlank()) {
+                    TabularNumberTextStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize)
+                } else {
+                    MaterialTheme.typography.titleSmall
+                },
+                color = deskColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (account.isLoggedIn) {
+                    "已登录 · ${neteaseState.playlists.size} 个歌单"
+                } else {
+                    "公开只读 · ${neteaseState.playlists.size} 个歌单"
+                },
+                style = TabularNumberTextStyle.copy(
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize
+                ),
+                color = deskColors.textSecondary
+            )
+        }
+        Surface(
+            onClick = onRefreshPlaylists,
+            enabled = !neteaseState.isLoadingPlaylists,
+            shape = RoundedCornerShape(10.dp),
+            color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, deskColors.cardBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (neteaseState.isLoadingPlaylists) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 2.dp,
+                        color = deskColors.primaryAccent
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "刷新网易云歌单",
+                        tint = deskColors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = if (neteaseState.isLoadingPlaylists) "刷新中" else "刷新",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = deskColors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeteaseErrorBannerCard(
+    message: String,
+    isRiskControl: Boolean,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = deskColors.primaryAccent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = deskColors.primaryAccent,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(16.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = deskColors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "本地歌源与白噪音混音不受影响",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = deskColors.textSecondary
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isRiskControl) {
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(9.dp),
+                        color = deskColors.surfaceCardElevated,
+                        border = BorderStroke(1.dp, deskColors.cardBorder)
+                    ) {
+                        Text(
+                            text = "备选登录设置",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deskColors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Surface(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(9.dp),
+                    color = deskColors.primaryAccent.copy(alpha = 0.20f),
+                    border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "重试",
+                            tint = deskColors.primaryAccent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "重试",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deskColors.primaryAccent
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeteaseLoadingRowCard(message: String) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = deskColors.surfaceCardElevated.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = deskColors.primaryAccent,
+                trackColor = deskColors.trackInactive
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = deskColors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun NeteasePlaylistCard(
+    playlist: NeteasePlaylist,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(176.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) {
+            deskColors.primaryAccent.copy(alpha = 0.14f)
+        } else {
+            deskColors.surfaceCardElevated.copy(alpha = 0.56f)
+        },
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) deskColors.primaryAccent else deskColors.cardBorder.copy(alpha = 0.7f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(52.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = deskColors.primaryAccent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
+            ) {
+                WarmCoverImage(
+                    coverUrl = playlist.coverUrl,
+                    contentDescription = playlist.name,
+                    iconSize = 24.dp
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) deskColors.primaryAccent else deskColors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${playlist.trackCount} 首",
+                    style = TabularNumberTextStyle.copy(
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize
+                    ),
+                    color = deskColors.textSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeteaseTrackRow(
+    index: Int,
+    track: AudioTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val bgColor = if (isCurrent) {
+        deskColors.primaryAccent.copy(alpha = 0.14f)
+    } else {
+        deskColors.surfaceCardElevated.copy(alpha = 0.44f)
+    }
+    val borderColor = if (isCurrent) {
+        deskColors.primaryAccent.copy(alpha = 0.48f)
+    } else {
+        deskColors.cardBorder.copy(alpha = 0.55f)
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.width(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isCurrent) {
+                    PlayingEqualizerIndicator(
+                        isAnimating = isPlaying,
+                        barColor = deskColors.primaryAccent
+                    )
+                } else {
+                    Text(
+                        text = index.toString(),
+                        style = TabularNumberTextStyle.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize
+                        ),
+                        color = deskColors.textSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isCurrent) deskColors.primaryAccent else deskColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (track.isVipOnly) {
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = deskColors.primaryAccent.copy(alpha = 0.18f),
+                            border = BorderStroke(0.8.dp, deskColors.primaryAccent.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "VIP",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = deskColors.primaryAccent,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = deskColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = track.formattedDuration,
+                style = TabularNumberTextStyle.copy(
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize
+                ),
+                color = if (isCurrent) deskColors.primaryAccent else deskColors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmCoverImage(
+    coverUrl: String?,
+    contentDescription: String,
+    iconSize: androidx.compose.ui.unit.Dp = 28.dp
+) {
+    val deskColors = CozyDeskTheme.colors
+    var isLoaded by remember(coverUrl) { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isLoaded) {
+            Icon(
+                imageVector = Icons.Rounded.Album,
+                contentDescription = null,
+                tint = deskColors.primaryAccent,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        if (!coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(coverUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onSuccess = { isLoaded = true },
+                onError = { isLoaded = false },
+                onLoading = { isLoaded = false },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmAvatarImage(
+    url: String?,
+    contentDescription: String
+) {
+    val deskColors = CozyDeskTheme.colors
+    var isLoaded by remember(url) { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isLoaded) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = deskColors.primaryAccent,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onSuccess = { isLoaded = true },
+                onError = { isLoaded = false },
+                onLoading = { isLoaded = false },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -569,22 +1240,35 @@ private fun LocalMusicPlayerSection(
                 color = deskColors.primaryAccent.copy(alpha = 0.16f),
                 border = BorderStroke(1.dp, deskColors.cardBorder)
             ) {
+                val coverUrl = currentTrack?.coverUrl
                 val bitmap = artworkBitmap
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = currentTrack?.title ?: "专辑封面",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Album,
-                            contentDescription = null,
-                            tint = deskColors.primaryAccent,
-                            modifier = Modifier.size(28.dp)
+                when {
+                    !coverUrl.isNullOrBlank() -> {
+                        WarmCoverImage(
+                            coverUrl = coverUrl,
+                            contentDescription = currentTrack?.title ?: "专辑封面",
+                            iconSize = 28.dp
                         )
+                    }
+
+                    bitmap != null -> {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = currentTrack?.title ?: "专辑封面",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    else -> {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Album,
+                                contentDescription = null,
+                                tint = deskColors.primaryAccent,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -593,7 +1277,11 @@ private fun LocalMusicPlayerSection(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = currentTrack?.title ?: "尚未选择本地曲目",
+                    text = currentTrack?.title ?: if (musicState.source == MusicSourceType.NETEASE) {
+                        "尚未选择网易云曲目"
+                    } else {
+                        "尚未选择本地曲目"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = deskColors.textPrimary,
                     maxLines = 1,
@@ -601,7 +1289,11 @@ private fun LocalMusicPlayerSection(
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = currentTrack?.artist ?: "点击下方「+ 导入音乐」添加书桌曲库",
+                    text = currentTrack?.artist ?: if (musicState.source == MusicSourceType.NETEASE) {
+                        "在下方选择歌单曲目即可开始播放"
+                    } else {
+                        "点击下方「+ 导入音乐」添加书桌曲库"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = deskColors.textSecondary,
                     maxLines = 1,
@@ -760,9 +1452,9 @@ private fun LocalMusicPlayerSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val volIcon = when {
-                musicState.volume <= 0.01f -> Icons.Rounded.VolumeOff
-                musicState.volume < 0.5f -> Icons.Rounded.VolumeDown
-                else -> Icons.Rounded.VolumeUp
+                musicState.volume <= 0.01f -> Icons.AutoMirrored.Rounded.VolumeOff
+                musicState.volume < 0.5f -> Icons.AutoMirrored.Rounded.VolumeDown
+                else -> Icons.AutoMirrored.Rounded.VolumeUp
             }
             Icon(
                 imageVector = volIcon,

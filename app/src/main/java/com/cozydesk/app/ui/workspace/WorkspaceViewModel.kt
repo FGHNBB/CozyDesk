@@ -11,11 +11,17 @@ import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.MusicImportResult
+import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.MusicSourceType
+import com.cozydesk.app.domain.model.NeteaseAccountState
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
+import com.cozydesk.app.domain.model.NeteaseResult
+import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroMode
+import com.cozydesk.app.domain.model.QrLoginState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
@@ -32,10 +38,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 工作台核心 ViewModel（Phase 3：融合 Room/DataStore + 防漂移番茄钟 + Media3 书桌音乐 + 6 路白噪音混音）。
+ * 工作台核心 ViewModel（Phase 4：融合 Room/DataStore + 防漂移番茄钟 + Media3 双源书桌音乐 + 网易云直连 + 6 路白噪音混音）。
  */
 class WorkspaceViewModel(
     private val preferencesRepository: UserPreferencesRepository,
@@ -43,6 +50,7 @@ class WorkspaceViewModel(
     private val focusSessionRepository: FocusSessionRepository,
     private val pomodoroEngine: PomodoroTimerEngine,
     private val localMusicRepository: LocalMusicRepository,
+    private val neteaseRepository: NeteaseRepository,
     private val musicPlayerController: MusicPlayerController,
     private val whiteNoiseMixerEngine: WhiteNoiseMixerEngine
 ) : ViewModel() {
@@ -56,11 +64,15 @@ class WorkspaceViewModel(
     )
 
     private val transientState = MutableStateFlow(TransientUiState())
+    private val neteaseUiState = MutableStateFlow(NeteaseUiState())
 
     private var bannerAutoDismissJob: Job? = null
     private var musicVolumePersistJob: Job? = null
     private var whiteNoiseMasterPersistJob: Job? = null
     private val whiteNoiseTrackPersistJobs = mutableMapOf<WhiteNoiseId, Job>()
+    private var qrPollingJob: Job? = null
+    private var playlistLoadJob: Job? = null
+    private var playlistTracksLoadJob: Job? = null
 
     private val deskDataFlow = combine(
         taskRepository.observeAllTasks(),
@@ -81,8 +93,9 @@ class WorkspaceViewModel(
         preferencesRepository.preferencesFlow,
         deskDataFlow,
         audioStateFlow,
+        neteaseUiState,
         transientState
-    ) { prefs, (tasks, stats, timerState), (musicState, whiteNoiseState), transient ->
+    ) { prefs, (tasks, stats, timerState), (musicState, whiteNoiseState), neteaseState, transient ->
         WorkspaceUiState(
             preferences = prefs,
             destination = transient.destination,
@@ -93,6 +106,7 @@ class WorkspaceViewModel(
             tasks = tasks,
             musicState = musicState,
             whiteNoiseState = whiteNoiseState,
+            neteaseState = neteaseState,
             bannerMessage = transient.bannerMessage
         )
     }.stateIn(
@@ -103,12 +117,13 @@ class WorkspaceViewModel(
             pomodoro = pomodoroEngine.state.value,
             todayStats = TodayFocusStats(),
             musicState = musicPlayerController.state.value,
-            whiteNoiseState = whiteNoiseMixerEngine.state.value
+            whiteNoiseState = whiteNoiseMixerEngine.state.value,
+            neteaseState = NeteaseUiState()
         )
     )
 
     init {
-        // 启动时从 DataStore 一次性恢复音频音量与白噪音混音偏好
+        // 启动时从 DataStore 一次性恢复音频音量、白噪音混音偏好以及网易云登录态/公开 UID
         viewModelScope.launch {
             val initialPrefs = preferencesRepository.preferencesFlow.first()
             musicPlayerController.setVolume(initialPrefs.musicVolume)
@@ -117,6 +132,7 @@ class WorkspaceViewModel(
                 volumes = initialPrefs.whiteNoiseVolumes,
                 masterVolume = initialPrefs.whiteNoiseMasterVolume
             )
+            restoreNeteaseSession(initialPrefs)
         }
 
         // 实时同步 Room 本地曲库、已授权 SAF 目录及扫描状态到 Media3 播放控制器
@@ -132,7 +148,7 @@ class WorkspaceViewModel(
             ) { tracks, folders, isScanning ->
                 Triple(tracks, folders, isScanning)
             }.collect { (tracks, folders, isScanning) ->
-                musicPlayerController.syncPlaylist(
+                musicPlayerController.syncLocalPlaylist(
                     tracks = tracks,
                     authorizedFolders = folders,
                     isScanning = isScanning
@@ -514,6 +530,441 @@ class WorkspaceViewModel(
         }
     }
 
+    // === 网易云音乐直连（扫码登录、公开 UID / 手动 Cookie 回退、歌单与惰性播放）===
+
+    private fun restoreNeteaseSession(prefs: UserPreferences) {
+        val restoredAccount = NeteaseAccountState(
+            isLoggedIn = prefs.hasNeteaseCookie,
+            uid = prefs.neteaseUid,
+            nickname = prefs.neteaseNickname,
+            avatarUrl = prefs.neteaseAvatarUrl,
+            isPublicUidOnly = !prefs.hasNeteaseCookie && prefs.neteaseUid != null
+        )
+        neteaseUiState.update { it.copy(account = restoredAccount) }
+
+        if (prefs.hasNeteaseCookie) {
+            viewModelScope.launch {
+                when (val result = neteaseRepository.refreshAccountInfo()) {
+                    is NeteaseResult.Success -> {
+                        val account = result.data
+                        if (account.isLoggedIn && account.uid != null) {
+                            neteaseUiState.update {
+                                it.copy(
+                                    account = account,
+                                    errorMessage = null,
+                                    isRiskControlError = false
+                                )
+                            }
+                            loadNeteasePlaylists(account.uid)
+                        } else {
+                            neteaseUiState.update {
+                                it.copy(
+                                    account = NeteaseAccountState(),
+                                    errorMessage = "网易云登录态已过期，请重新扫码登录",
+                                    isRiskControlError = false
+                                )
+                            }
+                        }
+                    }
+
+                    is NeteaseResult.Error -> {
+                        neteaseUiState.update {
+                            it.copy(
+                                errorMessage = result.message,
+                                isRiskControlError = result.isRiskControl
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (prefs.neteaseUid != null) {
+            loadNeteasePlaylists(prefs.neteaseUid)
+        }
+    }
+
+    fun openNeteaseQrLogin() {
+        neteaseUiState.update { it.copy(isQrDialogOpen = true) }
+        refreshNeteaseQrLogin()
+    }
+
+    fun stopNeteaseQrPolling() {
+        qrPollingJob?.cancel()
+        qrPollingJob = null
+    }
+
+    fun dismissNeteaseQrLogin() {
+        stopNeteaseQrPolling()
+        neteaseUiState.update {
+            it.copy(
+                isQrDialogOpen = false,
+                qrLoginState = QrLoginState.Idle
+            )
+        }
+    }
+
+    fun refreshNeteaseQrLogin() {
+        stopNeteaseQrPolling()
+        neteaseUiState.update { it.copy(qrLoginState = QrLoginState.Loading) }
+        qrPollingJob = viewModelScope.launch {
+            val unikey = when (val keyResult = neteaseRepository.createQrKey()) {
+                is NeteaseResult.Error -> {
+                    neteaseUiState.update {
+                        it.copy(qrLoginState = QrLoginState.Error(keyResult.message))
+                    }
+                    return@launch
+                }
+
+                is NeteaseResult.Success -> keyResult.data
+            }
+
+            val qrContent = neteaseRepository.buildQrContentUrl(unikey)
+            neteaseUiState.update {
+                it.copy(qrLoginState = QrLoginState.Ready(unikey = unikey, qrContent = qrContent))
+            }
+
+            while (isActive) {
+                delay(QR_POLL_INTERVAL_MS)
+                when (val pollResult = neteaseRepository.pollQrStatus(unikey)) {
+                    is NeteaseResult.Error -> {
+                        neteaseUiState.update {
+                            it.copy(qrLoginState = QrLoginState.Error(pollResult.message))
+                        }
+                        break
+                    }
+
+                    is NeteaseResult.Success -> {
+                        val poll = pollResult.data
+                        when (poll.code) {
+                            QR_CODE_EXPIRED -> {
+                                neteaseUiState.update {
+                                    it.copy(
+                                        qrLoginState = QrLoginState.Expired(
+                                            poll.message.ifBlank { "二维码已过期，请点击刷新" }
+                                        )
+                                    )
+                                }
+                                break
+                            }
+
+                            QR_CODE_WAITING_SCAN -> {
+                                neteaseUiState.update {
+                                    it.copy(
+                                        qrLoginState = QrLoginState.Ready(
+                                            unikey = unikey,
+                                            qrContent = qrContent
+                                        )
+                                    )
+                                }
+                            }
+
+                            QR_CODE_WAITING_CONFIRM -> {
+                                neteaseUiState.update {
+                                    it.copy(
+                                        qrLoginState = QrLoginState.WaitingConfirm(
+                                            unikey = unikey,
+                                            qrContent = qrContent,
+                                            nickname = poll.nickname,
+                                            avatarUrl = poll.avatarUrl
+                                        )
+                                    )
+                                }
+                            }
+
+                            QR_CODE_AUTHORIZED -> {
+                                val account = when (val info = neteaseRepository.refreshAccountInfo()) {
+                                    is NeteaseResult.Success -> info.data
+                                    is NeteaseResult.Error -> {
+                                        val latestPrefs = preferencesRepository.preferencesFlow.first()
+                                        NeteaseAccountState(
+                                            isLoggedIn = true,
+                                            uid = latestPrefs.neteaseUid,
+                                            nickname = latestPrefs.neteaseNickname ?: poll.nickname,
+                                            avatarUrl = latestPrefs.neteaseAvatarUrl ?: poll.avatarUrl,
+                                            isPublicUidOnly = false
+                                        )
+                                    }
+                                }
+                                neteaseUiState.update {
+                                    it.copy(
+                                        account = account,
+                                        qrLoginState = QrLoginState.Success(account),
+                                        errorMessage = null,
+                                        isRiskControlError = false
+                                    )
+                                }
+                                showNotice("网易云登录成功")
+                                account.uid?.let { loadNeteasePlaylists(it) }
+                                delay(QR_SUCCESS_DISMISS_DELAY_MS)
+                                neteaseUiState.update {
+                                    it.copy(
+                                        isQrDialogOpen = false,
+                                        qrLoginState = QrLoginState.Idle
+                                    )
+                                }
+                                break
+                            }
+
+                            else -> {
+                                neteaseUiState.update {
+                                    it.copy(
+                                        qrLoginState = QrLoginState.Error(
+                                            poll.message.ifBlank { "扫码登录异常（状态码 ${poll.code}）" }
+                                        )
+                                    )
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshNeteasePlaylists() {
+        val currentUid = neteaseUiState.value.account.uid ?: uiState.value.preferences.neteaseUid
+        if (currentUid != null) {
+            loadNeteasePlaylists(currentUid)
+            return
+        }
+        if (uiState.value.preferences.hasNeteaseCookie) {
+            viewModelScope.launch {
+                neteaseUiState.update {
+                    it.copy(isLoadingPlaylists = true, errorMessage = null, isRiskControlError = false)
+                }
+                when (val accountResult = neteaseRepository.refreshAccountInfo()) {
+                    is NeteaseResult.Success -> {
+                        val account = accountResult.data
+                        neteaseUiState.update {
+                            it.copy(
+                                account = account,
+                                isLoadingPlaylists = false
+                            )
+                        }
+                        val uid = account.uid
+                        if (uid != null) {
+                            loadNeteasePlaylists(uid)
+                        } else {
+                            showNotice("未能获取网易云账号信息，请重新登录")
+                        }
+                    }
+
+                    is NeteaseResult.Error -> {
+                        neteaseUiState.update {
+                            it.copy(
+                                isLoadingPlaylists = false,
+                                errorMessage = accountResult.message,
+                                isRiskControlError = accountResult.isRiskControl
+                            )
+                        }
+                        showNotice(accountResult.message)
+                    }
+                }
+            }
+        } else {
+            showNotice("请先扫码登录网易云或设置公开 UID")
+        }
+    }
+
+    private fun loadNeteasePlaylists(uid: Long) {
+        playlistLoadJob?.cancel()
+        playlistLoadJob = viewModelScope.launch {
+            neteaseUiState.update {
+                it.copy(
+                    isLoadingPlaylists = true,
+                    errorMessage = null,
+                    isRiskControlError = false
+                )
+            }
+            when (val result = neteaseRepository.getUserPlaylists(uid)) {
+                is NeteaseResult.Error -> {
+                    neteaseUiState.update {
+                        it.copy(
+                            isLoadingPlaylists = false,
+                            errorMessage = result.message,
+                            isRiskControlError = result.isRiskControl
+                        )
+                    }
+                    showNotice(result.message)
+                }
+
+                is NeteaseResult.Success -> {
+                    val playlists = result.data
+                    val existingSelected = neteaseUiState.value.selectedPlaylistId
+                    val targetPlaylistId = existingSelected?.takeIf { id ->
+                        playlists.any { it.id == id }
+                    } ?: playlists.firstOrNull()?.id
+
+                    neteaseUiState.update {
+                        it.copy(
+                            playlists = playlists,
+                            selectedPlaylistId = targetPlaylistId,
+                            tracks = if (targetPlaylistId == null) emptyList() else it.tracks,
+                            isLoadingPlaylists = false,
+                            errorMessage = null,
+                            isRiskControlError = false
+                        )
+                    }
+
+                    if (targetPlaylistId != null) {
+                        selectNeteasePlaylist(targetPlaylistId)
+                    } else {
+                        musicPlayerController.setNeteaseTracks(emptyList())
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectNeteasePlaylist(playlistId: Long) {
+        playlistTracksLoadJob?.cancel()
+        neteaseUiState.update {
+            it.copy(
+                selectedPlaylistId = playlistId,
+                isLoadingTracks = true,
+                errorMessage = null,
+                isRiskControlError = false
+            )
+        }
+        playlistTracksLoadJob = viewModelScope.launch {
+            when (val result = neteaseRepository.getPlaylistTracks(playlistId)) {
+                is NeteaseResult.Error -> {
+                    neteaseUiState.update {
+                        it.copy(
+                            isLoadingTracks = false,
+                            errorMessage = result.message,
+                            isRiskControlError = result.isRiskControl
+                        )
+                    }
+                    showNotice(result.message)
+                }
+
+                is NeteaseResult.Success -> {
+                    val tracks = result.data
+                    neteaseUiState.update {
+                        it.copy(
+                            tracks = tracks,
+                            isLoadingTracks = false,
+                            errorMessage = null,
+                            isRiskControlError = false
+                        )
+                    }
+                    musicPlayerController.setNeteaseTracks(tracks)
+                }
+            }
+        }
+    }
+
+    fun playNeteaseTrack(track: AudioTrack) {
+        musicPlayerController.setNeteaseTracks(neteaseUiState.value.tracks)
+        musicPlayerController.playTrack(track)
+    }
+
+    fun applyNeteasePublicUid(rawUid: String) {
+        val uid = rawUid.trim().toLongOrNull()?.takeIf { it > 0L }
+        if (uid == null) {
+            showNotice("请输入有效的数字 UID")
+            return
+        }
+        viewModelScope.launch {
+            playlistLoadJob?.cancel()
+            playlistTracksLoadJob?.cancel()
+            neteaseRepository.applyPublicUid(uid)
+            neteaseUiState.update {
+                it.copy(
+                    account = NeteaseAccountState(
+                        isLoggedIn = false,
+                        uid = uid,
+                        isPublicUidOnly = true
+                    ),
+                    playlists = emptyList(),
+                    selectedPlaylistId = null,
+                    tracks = emptyList(),
+                    errorMessage = null,
+                    isRiskControlError = false
+                )
+            }
+            musicPlayerController.setNeteaseTracks(emptyList())
+            showNotice("已绑定公开 UID：$uid")
+            loadNeteasePlaylists(uid)
+        }
+    }
+
+    fun applyNeteaseManualCookie(rawCookie: String) {
+        if (rawCookie.isBlank()) {
+            showNotice("请输入有效的网易云 Cookie")
+            return
+        }
+        viewModelScope.launch {
+            neteaseUiState.update {
+                it.copy(
+                    isLoadingPlaylists = true,
+                    errorMessage = null,
+                    isRiskControlError = false
+                )
+            }
+            when (val result = neteaseRepository.applyManualCookie(rawCookie)) {
+                is NeteaseResult.Error -> {
+                    neteaseUiState.update {
+                        it.copy(
+                            isLoadingPlaylists = false,
+                            errorMessage = result.message,
+                            isRiskControlError = result.isRiskControl
+                        )
+                    }
+                    showNotice(result.message)
+                }
+
+                is NeteaseResult.Success -> {
+                    val account = result.data
+                    neteaseUiState.update {
+                        it.copy(
+                            account = account,
+                            isLoadingPlaylists = false,
+                            errorMessage = null,
+                            isRiskControlError = false
+                        )
+                    }
+                    showNotice("网易云 Cookie 校验成功")
+                    account.uid?.let { loadNeteasePlaylists(it) }
+                }
+            }
+        }
+    }
+
+    fun logoutNetease() {
+        stopNeteaseQrPolling()
+        playlistLoadJob?.cancel()
+        playlistTracksLoadJob?.cancel()
+        viewModelScope.launch {
+            neteaseRepository.logout()
+            neteaseUiState.value = NeteaseUiState()
+            musicPlayerController.setNeteaseTracks(emptyList())
+            showNotice("已退出网易云账号")
+        }
+    }
+
+    fun updateNeteaseQuality(level: NeteaseQualityLevel) {
+        viewModelScope.launch {
+            preferencesRepository.setNeteaseQualityLevel(level)
+            neteaseRepository.clearStreamCache()
+            showNotice("网易云播放音质已切换为「${level.label}」")
+        }
+    }
+
+    fun setSkipVipPreview(skip: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setSkipVipPreview(skip)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopNeteaseQrPolling()
+        playlistLoadJob?.cancel()
+        playlistTracksLoadJob?.cancel()
+    }
+
     private fun showImportNotice(result: MusicImportResult, isRescan: Boolean) {
         val folderLabel = result.folderName ?: "所选目录"
         val actionLabel = if (isRescan) "重新扫描完成" else "导入完成"
@@ -540,6 +991,7 @@ class WorkspaceViewModel(
                     focusSessionRepository = container.focusSessionRepository,
                     pomodoroEngine = container.pomodoroEngine,
                     localMusicRepository = container.localMusicRepository,
+                    neteaseRepository = container.neteaseRepository,
                     musicPlayerController = container.musicPlayerController,
                     whiteNoiseMixerEngine = container.whiteNoiseMixerEngine
                 ) as T
@@ -550,5 +1002,11 @@ class WorkspaceViewModel(
 
     companion object {
         private const val SLIDER_PERSIST_DEBOUNCE_MS = 80L
+        private const val QR_POLL_INTERVAL_MS = 2_000L
+        private const val QR_SUCCESS_DISMISS_DELAY_MS = 650L
+        private const val QR_CODE_EXPIRED = 800
+        private const val QR_CODE_WAITING_SCAN = 801
+        private const val QR_CODE_WAITING_CONFIRM = 802
+        private const val QR_CODE_AUTHORIZED = 803
     }
 }

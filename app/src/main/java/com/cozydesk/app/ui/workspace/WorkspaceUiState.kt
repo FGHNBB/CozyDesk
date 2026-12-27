@@ -1,6 +1,7 @@
 package com.cozydesk.app.ui.workspace
 
 import com.cozydesk.app.domain.model.MusicPlayerState
+import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.ThemeMode
@@ -22,6 +23,7 @@ data class WorkspaceUiState(
     val tasks: List<StudyTask> = emptyList(),
     val musicState: MusicPlayerState = MusicPlayerState(),
     val whiteNoiseState: WhiteNoiseState = WhiteNoiseState(),
+    val neteaseState: NeteaseUiState = NeteaseUiState(),
     val bannerMessage: String? = null
 ) {
     val themeMode: ThemeMode

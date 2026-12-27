@@ -166,7 +166,20 @@ class MainActivity : ComponentActivity() {
                     onToggleWhiteNoise = viewModel::toggleWhiteNoise,
                     onWhiteNoiseVolumeChange = viewModel::setWhiteNoiseVolume,
                     onWhiteNoiseMasterVolumeChange = viewModel::setWhiteNoiseMasterVolume,
-                    onTurnOffAllWhiteNoise = viewModel::turnOffAllWhiteNoise
+                    onTurnOffAllWhiteNoise = viewModel::turnOffAllWhiteNoise,
+                    // 网易云音乐直连
+                    onOpenNeteaseQrLogin = viewModel::openNeteaseQrLogin,
+                    onDismissNeteaseQrLogin = viewModel::dismissNeteaseQrLogin,
+                    onStopNeteaseQrPolling = viewModel::stopNeteaseQrPolling,
+                    onRefreshNeteaseQrLogin = viewModel::refreshNeteaseQrLogin,
+                    onSelectNeteasePlaylist = viewModel::selectNeteasePlaylist,
+                    onRefreshNeteasePlaylists = viewModel::refreshNeteasePlaylists,
+                    onPlayNeteaseTrack = viewModel::playNeteaseTrack,
+                    onApplyNeteasePublicUid = viewModel::applyNeteasePublicUid,
+                    onApplyNeteaseManualCookie = viewModel::applyNeteaseManualCookie,
+                    onLogoutNetease = viewModel::logoutNetease,
+                    onUpdateNeteaseQuality = viewModel::updateNeteaseQuality,
+                    onSetSkipVipPreview = viewModel::setSkipVipPreview
                 )
             }
 

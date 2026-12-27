@@ -3,6 +3,7 @@ package com.cozydesk.app.ui.workspace
 import androidx.compose.runtime.Immutable
 import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.MusicSourceType
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.WhiteNoiseId
@@ -69,5 +70,19 @@ data class WorkspaceActions(
     val onToggleWhiteNoise: (WhiteNoiseId) -> Unit,
     val onWhiteNoiseVolumeChange: (WhiteNoiseId, Float) -> Unit,
     val onWhiteNoiseMasterVolumeChange: (Float) -> Unit,
-    val onTurnOffAllWhiteNoise: () -> Unit
+    val onTurnOffAllWhiteNoise: () -> Unit,
+
+    // === 网易云音乐直连（Phase 4）===
+    val onOpenNeteaseQrLogin: () -> Unit,
+    val onDismissNeteaseQrLogin: () -> Unit,
+    val onStopNeteaseQrPolling: () -> Unit,
+    val onRefreshNeteaseQrLogin: () -> Unit,
+    val onSelectNeteasePlaylist: (Long) -> Unit,
+    val onRefreshNeteasePlaylists: () -> Unit,
+    val onPlayNeteaseTrack: (AudioTrack) -> Unit,
+    val onApplyNeteasePublicUid: (String) -> Unit,
+    val onApplyNeteaseManualCookie: (String) -> Unit,
+    val onLogoutNetease: () -> Unit,
+    val onUpdateNeteaseQuality: (NeteaseQualityLevel) -> Unit,
+    val onSetSkipVipPreview: (Boolean) -> Unit
 )

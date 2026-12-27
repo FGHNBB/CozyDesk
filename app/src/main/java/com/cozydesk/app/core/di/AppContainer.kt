@@ -6,10 +6,14 @@ import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
+import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
+import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
+import com.cozydesk.app.domain.contract.NeteaseDataSource
+import kotlinx.coroutines.flow.first
 
 /**
  * 轻量级应用依赖容器（手动依赖注入，零额外编译器开销）。
@@ -57,8 +61,21 @@ class AppContainer(context: Context) {
         )
     }
 
+    val neteaseDataSource: NeteaseDataSource by lazy {
+        DirectNeteaseClient(
+            cookieProvider = { userPreferencesRepository.preferencesFlow.first().neteaseCookies }
+        )
+    }
+
+    val neteaseRepository: NeteaseRepository by lazy {
+        NeteaseRepository(
+            dataSource = neteaseDataSource,
+            preferencesRepository = userPreferencesRepository
+        )
+    }
+
     val musicPlayerController: MusicPlayerController by lazy {
-        MusicPlayerController(appContext)
+        MusicPlayerController(appContext, neteaseRepository)
     }
 
     val whiteNoiseMixerEngine: WhiteNoiseMixerEngine by lazy {

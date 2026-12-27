@@ -4,12 +4,12 @@
 
 ---
 
-## 当前进度（Phase 3 已完成）
+## 当前进度（Phase 4 已完成）
 
 - [x] **Phase 1**：Gradle Kotlin DSL 工程初始化（`libs.versions.toml`、`minSdk = 29`、`targetSdk = 35`）、横屏 Edge-to-Edge 沉浸全屏、`CozyDeskTheme` 昼夜过渡色板（午后暖阳 / 雨夜台灯）、程序化 `CozyRoomBackground` 书房场景与径向暗角。
 - [x] **Phase 2**：DataStore Preferences 配置持久化（昼夜模式、常亮、自定义番茄时长与提醒开关）、Room + KSP 本地数据库（`tasks` & `focus_sessions`）、基于 `SystemClock.elapsedRealtime()` 的防漂移番茄钟与正计时引擎、`PomodoroForegroundService` 低打扰后台保活通知、以及学习任务与番茄钟双向联动统计闭环。
 - [x] **Phase 3**：平板横屏 4 区沉浸式书房界面重构（可折叠左侧导航栏 + 3 胶囊悬浮顶栏 + 桌面锚定番茄钟 & 纯净全屏 + 右侧滑入一体化「专注音乐台」）、Media3 `MusicPlaybackService` 本地 SAF 文件夹/单曲后台播放、Room v2 `local_tracks` 无损迁移（`MIGRATION_1_2`）、以及与音乐完全隔离音频焦点的 6 路自然白噪音混音引擎（内置程序化柔和兜底音源，支持 `res/raw/noise_*.ogg` 零代码替换）。
-- [ ] **Phase 4**：Retrofit + OkHttp 对接自建 `NeteaseCloudMusicApi`（歌单同步、曲目流播放、无版权自动跳过与断网降级）。
+- [x] **Phase 4**：零自建后端的 App 端直连网易云音乐客户端（纯 JVM `weapi` AES-CBC + RSA 加密、OkHttp 直连 `music.163.com`、ZXing App 端二维码扫码登录 + 公开 UID / 手动 Cookie 回退、200 首分批歌单完整拉取、Media3 惰性按需直链解析与 10 分钟 TTL 缓存、VIP/无版权熔断自动跳过以及 Coil 封面加载）。
 - [ ] **Phase 5**：平板多尺寸适配微调、音频微动效与全场景稳定性测试。
 
 ---
@@ -20,6 +20,7 @@
 - **UI 框架**：Jetpack Compose (Material 3 + Material Icons Extended)
 - **依赖注入**：轻量 `AppContainer` 手动容器注入（零额外编译器负担，ViewModel 与后台服务共享单一数据库、计时引擎与音频引擎单例）
 - **本地持久化**：Room 2.7 (KSP，v2 含 `MIGRATION_1_2`) + DataStore Preferences 1.1 + AndroidX DocumentFile (SAF)
+- **网络与图片/二维码**：OkHttp 4.12 + Kotlinx Serialization 1.8（直连网易云 `weapi` 协议）+ Coil Compose 2.7（专辑与歌单封面异步加载）+ ZXing Core 3.5.3（本地生成扫码登录二维码）
 - **音频引擎**：AndroidX Media3 1.5.1 (`media3-exoplayer` / `media3-session` / `media3-common`) + 无焦点 `AudioTrack` 程序化环境音合成器
 - **分层架构**：精简版 MVVM + Clean Architecture（`UI -> ViewModel(StateFlow) -> Repository / Engine -> DataSource`）
 
@@ -28,14 +29,15 @@ app/src/main/java/com/cozydesk/app/
 ├── CozyDeskApp.kt                        # Application 入口，持有全局 AppContainer
 ├── MainActivity.kt                       # sensorLandscape + Edge-to-Edge 沉浸全屏 + 通知权限降级 + SAF 导入
 ├── core/
-│   ├── di/AppContainer.kt                # 轻量依赖注入容器（数据库、仓库、计时与双音频引擎）
+│   ├── di/AppContainer.kt                # 轻量依赖注入容器（数据库、仓库、直连客户端、计时与双音频引擎）
 │   ├── timer/
 │   │   ├── PomodoroAlertHelper.kt        # 柔和风铃合成音（支持 res/raw 覆盖）+ 双脉冲震动反馈
 │   │   ├── PomodoroTimerEngine.kt        # 基于 elapsedRealtime 的防漂移 4 模式状态机
 │   │   └── PomodoroForegroundService.kt  # specialUse 前台保活服务 + 低打扰操作通知
 │   └── audio/
-│       ├── MusicPlaybackService.kt       # Media3 MediaSessionService（mediaPlayback 前台服务）
-│       ├── MusicPlayerController.kt      # MediaController 队列同步、500ms 进度流与失效曲目熔断跳过
+│       ├── MusicPlaybackService.kt       # Media3 MediaSessionService（支持 SAF 本地 + 网易云 HTTPS 跨协议重定向）
+│       ├── MusicPlayerController.kt      # 双源队列管理、惰性流解析、下一首预取与失效曲目自动跳过
+│       ├── PlaybackSkipGuard.kt          # 纯 Kotlin 连续跳过熔断护栏（单轮最多 10 首防死循环）
 │       ├── ProceduralNoisePlayer.kt      # 6 路无焦点 AudioTrack 柔和环境音程序化合成器
 │       └── WhiteNoiseMixerEngine.kt      # 6 路独立白噪音混音引擎（res/raw 优先，缺省自动程序化兜底）
 ├── data/
@@ -43,23 +45,29 @@ app/src/main/java/com/cozydesk/app/
 │   │   ├── CozyDeskDatabase.kt           # Room v2 Database（含 MIGRATION_1_2 无损迁移与首装示例任务）
 │   │   ├── entity/                       # TaskEntity, FocusSessionEntity, LocalTrackEntity (`local_tracks`)
 │   │   └── dao/                          # TaskDao, FocusSessionDao, LocalTrackDao
-│   ├── remote/                           # (预留 Phase 4: NeteaseCloudMusicApi Retrofit)
-│   └── repository/                       # UserPreferencesRepository, TaskRepository, FocusSessionRepository, LocalMusicRepository
+│   ├── remote/netease/
+│   │   ├── NeteaseCrypto.kt              # 纯 JVM weapi 双重 AES-CBC-PKCS5 + RSA 无填充十六进制加密
+│   │   ├── NeteaseResponseParser.kt      # 纯 Kotlin 响应解析器（扫码状态、Cookie、VIP 试听与 -460/-462 风控识别）
+│   │   └── DirectNeteaseClient.kt        # OkHttp 直连 https://music.163.com（200 首分批详情拉取）
+│   └── repository/                       # UserPreferencesRepository, TaskRepository, FocusSessionRepository,
+│                                         # LocalMusicRepository, NeteaseRepository (含 10 分钟直链缓存)
 ├── domain/
+│   ├── contract/                         # NeteaseDataSource, TrackStreamResolver
 │   └── model/
 │       ├── DeskModels.kt                 # UserPreferences, PomodoroMode, StudyTask, TodayFocusStats 等
-│       └── AudioModels.kt                # AudioTrack, AuthorizedMusicFolder, MusicPlayerState, WhiteNoiseState 等
+│       ├── AudioModels.kt                # TrackSource, AudioTrack, AuthorizedMusicFolder, MusicPlayerState, WhiteNoiseState
+│       └── NeteaseModels.kt              # NeteaseQualityLevel, NeteaseAccountState, NeteasePlaylist, QrLoginState 等
 └── ui/
     ├── theme/                            # Color.kt, StudyDeskColors.kt, Type.kt(tnum), Theme.kt
-    ├── components/                       # CozyRoomBackground.kt
+    ├── components/                       # CozyRoomBackground.kt, QrCodeImage.kt (ZXing 暖色调二维码)
     └── workspace/                        # WorkspaceUiState, WorkspaceActions, WorkspaceViewModel, WorkspaceScreen & panels/
         └── panels/                       # DeskNavigationRail, FloatingTopBar, DeskPomodoroWidget, PureFullscreenOverlay,
-                                          # MusicStationDrawer, PlannerFullView(+QuickPlannerOverlay), SettingsFullView
+                                          # MusicStationDrawer, NeteaseQrLoginDialog, PlannerFullView(+QuickPlannerOverlay), SettingsFullView
 ```
 
 ---
 
-## Phase 2 & Phase 3 核心架构说明
+## Phase 2 – Phase 4 核心架构说明
 
 ### 1. 沉浸式 4 区平板书房布局（Phase 3）
 
@@ -87,6 +95,17 @@ app/src/main/java/com/cozydesk/app/
 
 - **番茄钟保活（`PomodoroForegroundService`）**：声明 `FOREGROUND_SERVICE_SPECIAL_USE`，使用 `IMPORTANCE_LOW` 静默通知实时显示倒计时与绑定任务；Android 13+ 拒绝 `POST_NOTIFICATIONS` 时优雅降级为应用内防漂移精准计时。
 - **音乐后台播放（`MusicPlaybackService`）**：声明 `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 与 `android:foregroundServiceType="mediaPlayback"`，适配 Android 14/15 (`targetSdk = 35`)。
+
+### 5. 零后端直连网易云音乐客户端（Phase 4）
+
+- **纯 App 端直连 `weapi` 协议**：无需部署任何自建 Node.js / 云函数后端。`NeteaseCrypto` 以纯 JVM `javax.crypto` + `BigInteger` 实现双重 AES-CBC-PKCS5 与 RSA 无填充加密，`DirectNeteaseClient` 通过 OkHttp 携带桌面 Chrome UA、`Referer: https://music.163.com/`、`os=pc` 与 `csrf_token` 直接请求官方接口，并自动识别 `-460` / `-462` 风控错误与网络异常，绝不影响本地歌源与白噪音混音。
+- **App 端二维码扫码登录与双回退模式**：
+  - 使用 ZXing Core (`QrCodeImage`) 在后台线程生成暖色调二维码，配合 `NeteaseQrLoginDialog` 与严格可取消的 2 秒轮询协程（`800` 过期 / `801` 待扫 / `802` 待确认 / `803` 授权成功，关闭弹窗或销毁 ViewModel 时立即终止轮询）。
+  - 授权后自动解析全部 `Set-Cookie` 并持久化至 DataStore，冷启动自动静默恢复账号与歌单；同时在设置页提供「公开 UID 只读同步」与「手动粘贴 Cookie」两种轻量回退入口。
+- **200 首分批完整歌单拉取**：先通过 `/weapi/v6/playlist/detail` 获取完整 `playlist.trackIds`，再按每批 **200 首** 并发安全分片调用 `/weapi/v3/song/detail` 并按原始顺序重组，突破单次 10/20 首预览限制，并通过 Coil Compose 异步加载专辑与歌单封面。
+- **惰性按需直链解析与 VIP 熔断跳过**：
+  - 加载歌单时不批量请求音频链接，仅在真正点击播放或切歌时通过 `TrackStreamResolver`（`NeteaseRepository`）按需解析 `/weapi/song/enhance/player/url/v1`（支持标准 / 较高 / 极高三档音质切换），内置 10 分钟 TTL 内存缓存并在开播后静默预取下一首。
+  - `MusicPlaybackService` 配置跨协议重定向与网易云 `Referer` 请求头，同时兼容本地 SAF `content://` 与网络 `https://` 音频流；遇无版权、VIP 试听（开启跳过开关时）或运行时 403/404 报错，`PlaybackSkipGuard` 触发自动跳过并施加单轮最多 10 首的熔断保护，杜绝全 VIP 歌单死循环，且 6 路白噪音混音始终隔离焦点不受干扰。
 
 ---
 
@@ -133,10 +152,10 @@ app/src/main/java/com/cozydesk/app/
 
 ```bash
 # macOS / Linux
-./gradlew assembleDebug
+./gradlew testDebugUnitTest assembleDebug
 
 # Windows PowerShell
-.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
 编译产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
