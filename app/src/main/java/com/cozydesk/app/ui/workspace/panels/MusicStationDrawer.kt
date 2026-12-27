@@ -1,12 +1,17 @@
 package com.cozydesk.app.ui.workspace.panels
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -152,7 +157,6 @@ fun MusicStationDrawer(
 
     Surface(
         modifier = modifier
-            .width(368.dp)
             .fillMaxHeight(),
         shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
@@ -1191,7 +1195,23 @@ private fun LocalMusicPlayerSection(
     onVolumeChange: (Float) -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
+    val motionConfig = LocalDeskMotionConfig.current
     val currentTrack = musicState.currentTrack
+
+    // 播放态唱片缓慢顺滑旋转，暂停时平滑停留在当前角度不回弹（尊重系统「移除动画」）
+    val coverRotation = remember { Animatable(0f) }
+    LaunchedEffect(musicState.isPlaying, motionConfig.allowMicroAnimations) {
+        if (musicState.isPlaying && motionConfig.allowMicroAnimations) {
+            while (true) {
+                val start = coverRotation.value % 360f
+                coverRotation.snapTo(start)
+                coverRotation.animateTo(
+                    targetValue = start + 360f,
+                    animationSpec = tween(durationMillis = 18_000, easing = LinearEasing)
+                )
+            }
+        }
+    }
 
     // 后台线程安全解码专辑封面，缺失或解码失败时优雅降级为暖色唱片图标
     val artworkBitmap by produceState<ImageBitmap?>(
@@ -1229,39 +1249,48 @@ private fun LocalMusicPlayerSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 封面 + 曲名/歌手
+        // 封面（圆形黑胶微旋转）+ 曲名/歌手
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                modifier = Modifier.size(56.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .size(56.dp)
+                    .graphicsLayer { rotationZ = coverRotation.value },
+                shape = CircleShape,
                 color = deskColors.primaryAccent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, deskColors.cardBorder)
+                border = BorderStroke(
+                    width = if (musicState.isPlaying) 1.5.dp else 1.dp,
+                    color = if (musicState.isPlaying) {
+                        deskColors.primaryAccent.copy(alpha = 0.65f)
+                    } else {
+                        deskColors.cardBorder
+                    }
+                )
             ) {
-                val coverUrl = currentTrack?.coverUrl
-                val bitmap = artworkBitmap
-                when {
-                    !coverUrl.isNullOrBlank() -> {
-                        WarmCoverImage(
-                            coverUrl = coverUrl,
-                            contentDescription = currentTrack?.title ?: "专辑封面",
-                            iconSize = 28.dp
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    val coverUrl = currentTrack?.coverUrl
+                    val bitmap = artworkBitmap
+                    when {
+                        !coverUrl.isNullOrBlank() -> {
+                            WarmCoverImage(
+                                coverUrl = coverUrl,
+                                contentDescription = currentTrack?.title ?: "专辑封面",
+                                iconSize = 28.dp
+                            )
+                        }
 
-                    bitmap != null -> {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = currentTrack?.title ?: "专辑封面",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                        bitmap != null -> {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = currentTrack?.title ?: "专辑封面",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
 
-                    else -> {
-                        Box(contentAlignment = Alignment.Center) {
+                        else -> {
                             Icon(
                                 imageVector = Icons.Rounded.Album,
                                 contentDescription = null,
@@ -1270,6 +1299,13 @@ private fun LocalMusicPlayerSection(
                             )
                         }
                     }
+
+                    // 中心温润黑胶轴心小点
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(deskColors.surfaceCardElevated, CircleShape)
+                    )
                 }
             }
 
@@ -1383,7 +1419,7 @@ private fun LocalMusicPlayerSection(
             ) {
                 Surface(
                     onClick = onSkipPrevious,
-                    enabled = musicState.hasTracks,
+                    enabled = musicState.hasActiveQueue,
                     modifier = Modifier.size(36.dp),
                     shape = CircleShape,
                     color = deskColors.trackInactive.copy(alpha = 0.58f)
@@ -1392,7 +1428,7 @@ private fun LocalMusicPlayerSection(
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "上一曲",
-                            tint = if (musicState.hasTracks) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.45f),
+                            tint = if (musicState.hasActiveQueue) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.45f),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1417,7 +1453,7 @@ private fun LocalMusicPlayerSection(
 
                 Surface(
                     onClick = onSkipNext,
-                    enabled = musicState.hasTracks,
+                    enabled = musicState.hasActiveQueue,
                     modifier = Modifier.size(36.dp),
                     shape = CircleShape,
                     color = deskColors.trackInactive.copy(alpha = 0.58f)
@@ -1426,7 +1462,7 @@ private fun LocalMusicPlayerSection(
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "下一曲",
-                            tint = if (musicState.hasTracks) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.45f),
+                            tint = if (musicState.hasActiveQueue) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.45f),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1633,13 +1669,32 @@ private fun WhiteNoiseMixerTile(
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
+    val motionConfig = LocalDeskMotionConfig.current
+
+    // 白噪音激活态微光呼吸边框（尊重系统「移除动画」）
+    val activeBorderAlpha = if (track.isEnabled && motionConfig.allowMicroAnimations) {
+        val transition = rememberInfiniteTransition(label = "noiseGlow_${track.id.id}")
+        val animated by transition.animateFloat(
+            initialValue = 0.42f,
+            targetValue = 0.84f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "noiseBorderAlpha_${track.id.id}"
+        )
+        animated
+    } else {
+        0.58f
+    }
+
     val containerColor = if (track.isEnabled) {
         deskColors.secondaryAccent.copy(alpha = 0.16f)
     } else {
         deskColors.surfaceCardElevated.copy(alpha = 0.52f)
     }
     val borderColor = if (track.isEnabled) {
-        deskColors.secondaryAccent.copy(alpha = 0.58f)
+        deskColors.secondaryAccent.copy(alpha = activeBorderAlpha)
     } else {
         deskColors.cardBorder.copy(alpha = 0.7f)
     }
@@ -1649,7 +1704,7 @@ private fun WhiteNoiseMixerTile(
         modifier = modifier,
         shape = RoundedCornerShape(13.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(if (track.isEnabled) 1.25.dp else 1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
@@ -1901,7 +1956,8 @@ private fun PlayingEqualizerIndicator(
     isAnimating: Boolean,
     barColor: Color
 ) {
-    if (!isAnimating) {
+    val allowMotion = LocalDeskMotionConfig.current.allowMicroAnimations
+    if (!isAnimating || !allowMotion) {
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
             contentDescription = "当前曲目",

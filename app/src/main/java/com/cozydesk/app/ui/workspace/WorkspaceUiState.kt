@@ -1,5 +1,6 @@
 package com.cozydesk.app.ui.workspace
 
+import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroTimerState
@@ -28,6 +29,9 @@ data class WorkspaceUiState(
 ) {
     val themeMode: ThemeMode
         get() = preferences.themeMode
+
+    val deskScene: DeskScene
+        get() = preferences.deskScene
 
     val isKeepScreenOn: Boolean
         get() = preferences.keepScreenOn

@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cozydesk.app.domain.model.ThemeMode
+import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.components.rememberDeskMotionConfig
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.WorkspaceActions
 import com.cozydesk.app.ui.workspace.WorkspaceScreen
@@ -77,6 +80,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    viewModel.importCustomWallpaper(uri)
+                }
+            }
+
             fun handlePomodoroToggleStartPause() {
                 val isStarting = !viewModel.uiState.value.pomodoro.isRunning
                 val needsRuntimePermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -109,11 +120,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            fun launchWallpaperPicker() {
+                runCatching {
+                    wallpaperPickerLauncher.launch(arrayOf("image/*"))
+                }.onFailure {
+                    viewModel.showNotice("无法打开系统图片选择器")
+                }
+            }
+
             val actions = remember(
                 viewModel,
                 notificationPermissionLauncher,
                 folderPickerLauncher,
-                singleAudioPickerLauncher
+                singleAudioPickerLauncher,
+                wallpaperPickerLauncher
             ) {
                 WorkspaceActions(
                     // 导航与布局
@@ -123,8 +143,14 @@ class MainActivity : ComponentActivity() {
                     onToggleQuickPlanner = viewModel::toggleQuickPlanner,
                     onEnterPureFullscreen = viewModel::enterPureFullscreen,
                     onExitPureFullscreen = viewModel::exitPureFullscreen,
-                    // 主题、屏幕与提示
+                    // 主题、场景、自定义壁纸、屏幕与提示
                     onToggleTheme = viewModel::toggleThemeMode,
+                    onSelectScene = viewModel::selectScene,
+                    onPickCustomWallpaper = ::launchWallpaperPicker,
+                    onClearCustomWallpaper = viewModel::clearCustomWallpaper,
+                    onCustomWallpaperScrimChange = viewModel::setCustomWallpaperScrimAlpha,
+                    onCustomWallpaperDarkThemeChange = viewModel::setCustomWallpaperUseDarkTheme,
+                    onSetStaticBackgroundPowerSave = viewModel::setStaticBackgroundPowerSave,
                     onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
                     onDismissNotice = viewModel::dismissNotice,
                     // 番茄钟与正计时
@@ -199,11 +225,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            CozyDeskTheme(themeMode = uiState.themeMode) {
-                WorkspaceScreen(
-                    uiState = uiState,
-                    actions = actions
-                )
+            val motionConfig = rememberDeskMotionConfig(
+                staticBackgroundPowerSave = uiState.preferences.staticBackgroundPowerSave
+            )
+
+            CompositionLocalProvider(LocalDeskMotionConfig provides motionConfig) {
+                CozyDeskTheme(themeMode = uiState.themeMode) {
+                    WorkspaceScreen(
+                        uiState = uiState,
+                        actions = actions
+                    )
+                }
             }
         }
     }

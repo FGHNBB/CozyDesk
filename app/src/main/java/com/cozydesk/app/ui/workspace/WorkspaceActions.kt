@@ -2,6 +2,7 @@ package com.cozydesk.app.ui.workspace
 
 import androidx.compose.runtime.Immutable
 import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.PomodoroMode
@@ -22,8 +23,14 @@ data class WorkspaceActions(
     val onEnterPureFullscreen: () -> Unit,
     val onExitPureFullscreen: () -> Unit,
 
-    // === 主题、屏幕与提示 ===
+    // === 主题、场景、自定义壁纸、屏幕与提示 ===
     val onToggleTheme: () -> Unit,
+    val onSelectScene: (DeskScene) -> Unit,
+    val onPickCustomWallpaper: () -> Unit,
+    val onClearCustomWallpaper: () -> Unit,
+    val onCustomWallpaperScrimChange: (Float) -> Unit,
+    val onCustomWallpaperDarkThemeChange: (Boolean) -> Unit,
+    val onSetStaticBackgroundPowerSave: (Boolean) -> Unit,
     val onToggleKeepScreenOn: () -> Unit,
     val onDismissNotice: () -> Unit,
 

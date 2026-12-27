@@ -1,6 +1,7 @@
 package com.cozydesk.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -85,7 +86,7 @@ fun QrCodeImage(
                         pixels[rowOffset + x] = if (bitMatrix[x, y]) darkArgb else lightArgb
                     }
                 }
-                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
                     setPixels(pixels, 0, width, 0, 0, width, height)
                 }.asImageBitmap()
             }.getOrNull()

@@ -8,6 +8,7 @@ import com.cozydesk.app.core.audio.MusicPlayerController
 import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.di.AppContainer
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
+import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.MusicImportResult
@@ -15,6 +16,7 @@ import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseAccountState
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
@@ -52,7 +54,8 @@ class WorkspaceViewModel(
     private val localMusicRepository: LocalMusicRepository,
     private val neteaseRepository: NeteaseRepository,
     private val musicPlayerController: MusicPlayerController,
-    private val whiteNoiseMixerEngine: WhiteNoiseMixerEngine
+    private val whiteNoiseMixerEngine: WhiteNoiseMixerEngine,
+    private val customWallpaperManager: CustomWallpaperManager? = null
 ) : ViewModel() {
 
     private data class TransientUiState(
@@ -242,12 +245,64 @@ class WorkspaceViewModel(
         }
     }
 
-    // === 主题、常亮与提示胶囊 ===
+    // === 主题、多场景、自定义壁纸、常亮与提示胶囊 ===
 
     fun toggleThemeMode() {
         val nextNight = !uiState.value.preferences.isNightMode
         viewModelScope.launch {
             preferencesRepository.setNightMode(nextNight)
+        }
+    }
+
+    fun selectScene(scene: DeskScene) {
+        viewModelScope.launch {
+            if (scene == DeskScene.CUSTOM_WALLPAPER &&
+                uiState.value.preferences.customWallpaperPath.isNullOrBlank()
+            ) {
+                showNotice("请先选择一张自定义壁纸图片")
+                return@launch
+            }
+            preferencesRepository.setSelectedScene(scene)
+        }
+    }
+
+    fun importCustomWallpaper(uri: Uri) {
+        val manager = customWallpaperManager ?: return
+        viewModelScope.launch {
+            manager.importWallpaperFromUri(uri)
+                .onSuccess { savedPath ->
+                    preferencesRepository.setCustomWallpaper(savedPath, selectImmediately = true)
+                    showNotice("自定义壁纸已导入并持久化保存")
+                }
+                .onFailure { error ->
+                    showNotice(error.message?.takeIf { it.isNotBlank() } ?: "导入自定义壁纸失败")
+                }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        viewModelScope.launch {
+            customWallpaperManager?.clearCustomWallpapers()
+            preferencesRepository.setCustomWallpaper(null, selectImmediately = false)
+            showNotice("已清除自定义壁纸")
+        }
+    }
+
+    fun setCustomWallpaperScrimAlpha(alpha: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setCustomWallpaperScrimAlpha(alpha)
+        }
+    }
+
+    fun setCustomWallpaperUseDarkTheme(useDark: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCustomWallpaperUseDarkTheme(useDark)
+        }
+    }
+
+    fun setStaticBackgroundPowerSave(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setStaticBackgroundPowerSave(enabled)
         }
     }
 
@@ -993,7 +1048,8 @@ class WorkspaceViewModel(
                     localMusicRepository = container.localMusicRepository,
                     neteaseRepository = container.neteaseRepository,
                     musicPlayerController = container.musicPlayerController,
-                    whiteNoiseMixerEngine = container.whiteNoiseMixerEngine
+                    whiteNoiseMixerEngine = container.whiteNoiseMixerEngine,
+                    customWallpaperManager = container.customWallpaperManager
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

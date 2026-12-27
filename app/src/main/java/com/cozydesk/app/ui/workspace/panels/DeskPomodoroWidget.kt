@@ -1,11 +1,14 @@
 package com.cozydesk.app.ui.workspace.panels
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -94,9 +97,11 @@ fun DeskPomodoroWidget(
     onSetQuickDuration: (minutes: Int, saveAsDefault: Boolean) -> Unit,
     onSelectActiveTask: (Long?) -> Unit,
     onEnterPureFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactLayout: Boolean = false
 ) {
     val deskColors = CozyDeskTheme.colors
+    val motionConfig = LocalDeskMotionConfig.current
     var showQuickDurationDialog by remember { mutableStateOf(false) }
     var showTaskSelectDialog by remember { mutableStateOf(false) }
 
@@ -126,20 +131,58 @@ fun DeskPomodoroWidget(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "deskRingHalo")
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.12f,
-        targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "deskRingHaloAlpha"
-    )
+    // 运行态柔和呼吸微光（尊重系统「移除动画」设置）
+    val haloAlpha = if (state.isRunning && motionConfig.allowMicroAnimations) {
+        val infiniteTransition = rememberInfiniteTransition(label = "deskRingHalo")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.12f,
+            targetValue = 0.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "deskRingHaloAlpha"
+        )
+        animated
+    } else if (state.isRunning) {
+        0.18f
+    } else {
+        0.06f
+    }
+
+    // 阶段完成柔和扩散光波（仅在 completionPulseId 递增且允许微动效时触发）
+    val completionWave = remember { Animatable(0f) }
+    LaunchedEffect(state.completionPulseId, motionConfig.allowMicroAnimations) {
+        if (state.completionPulseId > 0L && motionConfig.allowMicroAnimations) {
+            completionWave.snapTo(0.01f)
+            completionWave.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            )
+            completionWave.snapTo(0f)
+        }
+    }
+
+    val ringSize = if (compactLayout) 142.dp else 192.dp
+    val timerFontSize = when {
+        compactLayout && state.formattedTime.length > 5 -> 28.sp
+        compactLayout -> 38.sp
+        state.formattedTime.length > 5 -> 38.sp
+        else -> 52.sp
+    }
+    val timerLineHeight = when {
+        compactLayout && state.formattedTime.length > 5 -> 34.sp
+        compactLayout -> 44.sp
+        state.formattedTime.length > 5 -> 44.sp
+        else -> 58.sp
+    }
 
     Surface(
-        modifier = modifier.widthIn(min = 360.dp, max = 484.dp),
-        shape = RoundedCornerShape(26.dp),
+        modifier = modifier.widthIn(
+            min = if (compactLayout) 280.dp else 360.dp,
+            max = if (compactLayout) 420.dp else 484.dp
+        ),
+        shape = RoundedCornerShape(if (compactLayout) 22.dp else 26.dp),
         color = deskColors.surfaceCard,
         border = BorderStroke(1.dp, deskColors.cardBorder),
         shadowElevation = 4.dp
@@ -147,7 +190,10 @@ fun DeskPomodoroWidget(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(
+                    horizontal = if (compactLayout) 14.dp else 20.dp,
+                    vertical = if (compactLayout) 12.dp else 18.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 1. 顶部状态与轮次轻文本
@@ -173,38 +219,47 @@ fun DeskPomodoroWidget(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (compactLayout) 6.dp else 10.dp))
 
-            // 2. 中部微光圆环 + 52.sp 等宽倒计时大数字
+            // 2. 中部微光圆环 + 完成光波 + 等宽倒计时大数字
             Box(
-                modifier = Modifier.size(192.dp),
+                modifier = Modifier.size(ringSize),
                 contentAlignment = Alignment.Center
             ) {
                 val trackColor = deskColors.trackInactive
+                val waveProgress = completionWave.value
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidth = 8.dp.toPx()
+                    val strokeWidth = if (compactLayout) 6.5.dp.toPx() else 8.dp.toPx()
                     val inset = strokeWidth / 2f + 4.dp.toPx()
                     val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                     val topLeft = Offset(inset, inset)
 
-                    // 正计时柔和呼吸光晕 / 专注运行时的微弱暖光
-                    val glowStrength = when {
-                        state.mode == PomodoroMode.STOPWATCH && state.isRunning -> haloAlpha
-                        state.isRunning -> 0.14f
-                        else -> 0.06f
-                    }
+                    // 运行态柔和呼吸微光
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                activeAccent.copy(alpha = glowStrength),
-                                activeAccent.copy(alpha = glowStrength * 0.25f),
+                                activeAccent.copy(alpha = haloAlpha),
+                                activeAccent.copy(alpha = haloAlpha * 0.25f),
                                 Color.Transparent
                             ),
                             center = center,
                             radius = size.minDimension * 0.52f
                         )
                     )
+
+                    // 阶段完成柔和扩散光波
+                    if (waveProgress > 0.005f && waveProgress < 0.995f) {
+                        val baseRadius = size.minDimension * 0.42f
+                        val waveRadius = baseRadius + size.minDimension * 0.14f * waveProgress
+                        val waveAlpha = (1f - waveProgress) * 0.48f
+                        drawCircle(
+                            color = activeAccent.copy(alpha = waveAlpha),
+                            radius = waveRadius,
+                            center = center,
+                            style = Stroke(width = (3.5.dp.toPx() * (1f - waveProgress * 0.5f)))
+                        )
+                    }
 
                     // 底层轨道圆环
                     drawArc(
@@ -243,18 +298,20 @@ fun DeskPomodoroWidget(
                         .clickable(enabled = state.mode != PomodoroMode.STOPWATCH) {
                             showQuickDurationDialog = true
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = state.formattedTime,
                         style = PomodoroTimerTextStyle.copy(
-                            fontSize = if (state.formattedTime.length > 5) 38.sp else 52.sp,
-                            lineHeight = if (state.formattedTime.length > 5) 44.sp else 58.sp
+                            fontSize = timerFontSize,
+                            lineHeight = timerLineHeight
                         ),
                         color = deskColors.textPrimary,
                         maxLines = 1
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    if (!compactLayout) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                    }
                     Text(
                         text = if (state.mode != PomodoroMode.STOPWATCH) "轻点调整时长" else "不限时正计时",
                         style = MaterialTheme.typography.labelSmall,
@@ -263,7 +320,7 @@ fun DeskPomodoroWidget(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(if (compactLayout) 6.dp else 8.dp))
 
             // 3. 当前绑定专注任务胶囊（点击呼出快捷任务选择弹窗）
             Surface(
@@ -311,17 +368,17 @@ fun DeskPomodoroWidget(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(if (compactLayout) 8.dp else 14.dp))
 
             // 4. 底部紧凑操作胶囊行：开始/暂停 · 重置 · 跳过/结束记录 · 纯净全屏
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
                     onClick = onToggleStartPause,
-                    modifier = Modifier.height(40.dp),
+                    modifier = Modifier.height(if (compactLayout) 36.dp else 40.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = activeAccent,
@@ -333,29 +390,30 @@ fun DeskPomodoroWidget(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = when {
                             state.isRunning -> "暂停"
                             state.mode == PomodoroMode.STOPWATCH && state.displaySeconds > 0 -> "继续"
-                            state.mode == PomodoroMode.STOPWATCH -> "开始计时"
-                            state.mode.isBreak -> "开始休息"
-                            else -> "开始专注"
+                            state.mode == PomodoroMode.STOPWATCH -> if (compactLayout) "开始" else "开始计时"
+                            state.mode.isBreak -> if (compactLayout) "休息" else "开始休息"
+                            else -> if (compactLayout) "专注" else "开始专注"
                         },
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
                     )
                 }
 
                 DeskActionPill(
                     icon = Icons.Rounded.Refresh,
-                    label = "重置",
+                    label = if (compactLayout) "" else "重置",
                     onClick = onReset
                 )
 
                 if (state.mode == PomodoroMode.STOPWATCH) {
                     DeskActionPill(
                         icon = Icons.Rounded.Check,
-                        label = "结束记录",
+                        label = if (compactLayout) "记录" else "结束记录",
                         enabled = state.canRecordStopwatch,
                         highlighted = state.canRecordStopwatch,
                         highlightColor = deskColors.secondaryAccent,
@@ -364,19 +422,19 @@ fun DeskPomodoroWidget(
                 } else {
                     DeskActionPill(
                         icon = Icons.Rounded.SkipNext,
-                        label = "跳过",
+                        label = if (compactLayout) "" else "跳过",
                         onClick = onSkipPhase
                     )
                 }
 
                 DeskActionPill(
                     icon = Icons.Rounded.Fullscreen,
-                    label = "纯净全屏",
+                    label = if (compactLayout) "" else "纯净全屏",
                     onClick = onEnterPureFullscreen
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(if (compactLayout) 8.dp else 12.dp))
 
             // 5. 最底部极简今日专注统计行
             Text(
@@ -444,29 +502,31 @@ private fun DeskActionPill(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.height(40.dp),
+        modifier = Modifier.height(if (label.isEmpty()) 36.dp else 40.dp),
         shape = RoundedCornerShape(20.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp),
+            modifier = Modifier.padding(horizontal = if (label.isEmpty()) 10.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (label.isEmpty()) 0.dp else 4.dp)
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = label.ifBlank { "操作" },
                 tint = contentTint,
                 modifier = Modifier.size(16.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = contentTint,
-                maxLines = 1,
-                softWrap = false
-            )
+            if (label.isNotEmpty()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentTint,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -668,15 +728,15 @@ private fun QuickDurationDialog(
     onDismiss: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
-    val minVal = if (mode == PomodoroMode.LONG_BREAK) 5 else 1
+    val minVal = 1
     val maxVal = when (mode) {
-        PomodoroMode.FOCUS -> 120
-        PomodoroMode.SHORT_BREAK -> 45
-        PomodoroMode.LONG_BREAK -> 60
-        PomodoroMode.STOPWATCH -> 60
+        PomodoroMode.FOCUS -> 180
+        PomodoroMode.SHORT_BREAK -> 60
+        PomodoroMode.LONG_BREAK -> 90
+        PomodoroMode.STOPWATCH -> 180
     }
     val presets = when (mode) {
-        PomodoroMode.FOCUS -> listOf(15, 25, 35, 45, 60)
+        PomodoroMode.FOCUS -> listOf(15, 25, 45, 60, 90, 120)
         PomodoroMode.SHORT_BREAK -> listOf(3, 5, 10, 15)
         PomodoroMode.LONG_BREAK -> listOf(10, 15, 20, 30)
         PomodoroMode.STOPWATCH -> emptyList()
@@ -689,7 +749,7 @@ private fun QuickDurationDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(360.dp),
+            modifier = Modifier.width(396.dp),
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
@@ -704,47 +764,46 @@ private fun QuickDurationDialog(
                     style = MaterialTheme.typography.titleLarge,
                     color = deskColors.textPrimary
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "支持 ±1 / ±5 分钟精细调节（范围 $minVal–$maxVal 分钟）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = deskColors.textSecondary
+                )
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        onClick = { minutes = (minutes - 5).coerceAtLeast(minVal) },
-                        modifier = Modifier.size(38.dp),
-                        shape = CircleShape,
-                        color = deskColors.trackInactive
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Remove,
-                                contentDescription = "减 5 分钟",
-                                tint = deskColors.textPrimary
-                            )
-                        }
-                    }
+                    DurationStepChip(
+                        label = "-5",
+                        enabled = minutes > minVal,
+                        onClick = { minutes = (minutes - 5).coerceAtLeast(minVal) }
+                    )
+                    DurationStepChip(
+                        label = "-1",
+                        enabled = minutes > minVal,
+                        onClick = { minutes = (minutes - 1).coerceAtLeast(minVal) }
+                    )
 
                     Text(
                         text = "$minutes 分钟",
-                        style = PomodoroTimerTextStyle.copy(fontSize = 30.sp, lineHeight = 36.sp),
-                        color = deskColors.primaryAccent
+                        style = PomodoroTimerTextStyle.copy(fontSize = 28.sp, lineHeight = 34.sp),
+                        color = deskColors.primaryAccent,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
 
-                    Surface(
-                        onClick = { minutes = (minutes + 5).coerceAtMost(maxVal) },
-                        modifier = Modifier.size(38.dp),
-                        shape = CircleShape,
-                        color = deskColors.trackInactive
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "加 5 分钟",
-                                tint = deskColors.textPrimary
-                            )
-                        }
-                    }
+                    DurationStepChip(
+                        label = "+1",
+                        enabled = minutes < maxVal,
+                        onClick = { minutes = (minutes + 1).coerceAtMost(maxVal) }
+                    )
+                    DurationStepChip(
+                        label = "+5",
+                        enabled = minutes < maxVal,
+                        onClick = { minutes = (minutes + 5).coerceAtMost(maxVal) }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -828,6 +887,35 @@ private fun QuickDurationDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DurationStepChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        color = if (enabled) deskColors.trackInactive else deskColors.trackInactive.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = if (enabled) 0.9f else 0.4f))
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = TabularNumberTextStyle.copy(
+                    fontSize = MaterialTheme.typography.labelLarge.fontSize
+                ),
+                color = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.45f)
+            )
         }
     }
 }
