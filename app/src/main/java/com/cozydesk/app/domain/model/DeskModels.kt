@@ -44,10 +44,21 @@ data class UserPreferences(
     val longBreakMinutes: Int = 15,
     val enableSoundAlert: Boolean = true,
     val enableVibration: Boolean = true,
-    val activeFocusTaskId: Long? = null
+    val activeFocusTaskId: Long? = null,
+    // Phase 3: 侧边导航栏/音乐抽屉折叠状态、音量、白噪音混音与 SAF 授权音乐目录
+    val isNavRailCollapsed: Boolean = false,
+    val isMusicDrawerOpen: Boolean = true,
+    val musicVolume: Float = 0.8f,
+    val whiteNoiseMasterVolume: Float = 0.7f,
+    val enabledWhiteNoises: Set<String> = emptySet(),
+    val whiteNoiseVolumes: Map<String, Float> = emptyMap(),
+    val authorizedMusicFolders: Set<String> = emptySet()
 ) {
     val themeMode: ThemeMode
         get() = if (isNightMode) ThemeMode.NIGHT else ThemeMode.DAY
+
+    val parsedAuthorizedMusicFolders: List<AuthorizedMusicFolder>
+        get() = authorizedMusicFolders.map { AuthorizedMusicFolder.decode(it) }
 
     fun toCardStates(): Map<DeskCardType, CardUiState> = DeskCardType.entries.associateWith { type ->
         CardUiState(
