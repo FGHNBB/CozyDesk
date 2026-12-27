@@ -6,15 +6,26 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.cozydesk.app.data.local.CookieCipher
+import com.cozydesk.app.data.local.KeystoreCookieCipher
+import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.DeskCardType
+import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 private val Context.cozyDeskDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -23,11 +34,25 @@ private val Context.cozyDeskDataStore: DataStore<Preferences> by preferencesData
 
 /**
  * 基于 DataStore Preferences 的用户偏好持久化仓库。
+ * 网易云 Cookie 字段经由 [CookieCipher]（默认 Android Keystore AES/GCM/NoPadding）加密持久化，
+ * 并向下兼容 Phase 4 遗留明文 JSON 自动无感迁移。
  */
 class UserPreferencesRepository(
-    context: Context
+    private val dataStore: DataStore<Preferences>,
+    private val cookieCipher: CookieCipher = KeystoreCookieCipher()
 ) {
-    private val dataStore: DataStore<Preferences> = context.applicationContext.cozyDeskDataStore
+    constructor(
+        context: Context,
+        cookieCipher: CookieCipher = KeystoreCookieCipher()
+    ) : this(
+        dataStore = context.applicationContext.cozyDeskDataStore,
+        cookieCipher = cookieCipher
+    )
+
+    private val cookieJson: Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     private object Keys {
         val IS_NIGHT_MODE = booleanPreferencesKey("is_night_mode")
@@ -40,6 +65,30 @@ class UserPreferencesRepository(
         val ENABLE_SOUND_ALERT = booleanPreferencesKey("enable_sound_alert")
         val ENABLE_VIBRATION = booleanPreferencesKey("enable_vibration")
         val ACTIVE_FOCUS_TASK_ID = longPreferencesKey("active_focus_task_id")
+
+        // Phase 3: 侧边导航栏/音乐抽屉折叠、音量、白噪音混音与 SAF 授权目录
+        val IS_NAV_RAIL_COLLAPSED = booleanPreferencesKey("is_nav_rail_collapsed")
+        val IS_MUSIC_DRAWER_OPEN = booleanPreferencesKey("is_music_drawer_open")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val WHITE_NOISE_MASTER_VOLUME = floatPreferencesKey("white_noise_master_volume")
+        val ENABLED_WHITE_NOISES = stringSetPreferencesKey("enabled_white_noises")
+        val WHITE_NOISE_VOLUMES = stringSetPreferencesKey("white_noise_volumes")
+        val AUTHORIZED_MUSIC_FOLDERS = stringSetPreferencesKey("authorized_music_folders")
+
+        // Phase 4: 网易云直连 Cookie、账号信息、音质档位与 VIP 试听跳过偏好
+        val NETEASE_COOKIES = stringPreferencesKey("netease_cookies")
+        val NETEASE_UID = longPreferencesKey("netease_uid")
+        val NETEASE_NICKNAME = stringPreferencesKey("netease_nickname")
+        val NETEASE_AVATAR_URL = stringPreferencesKey("netease_avatar_url")
+        val NETEASE_QUALITY_LEVEL = stringPreferencesKey("netease_quality_level")
+        val SKIP_VIP_PREVIEW = booleanPreferencesKey("skip_vip_preview")
+
+        // Phase 5: 多场景、自定义壁纸与省电静态背景
+        val SELECTED_SCENE_ID = stringPreferencesKey("selected_scene_id")
+        val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
+        val CUSTOM_WALLPAPER_SCRIM_ALPHA = floatPreferencesKey("custom_wallpaper_scrim_alpha")
+        val CUSTOM_WALLPAPER_USE_DARK_THEME = booleanPreferencesKey("custom_wallpaper_use_dark_theme")
+        val STATIC_BACKGROUND_POWER_SAVE = booleanPreferencesKey("static_background_power_save")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -61,23 +110,117 @@ class UserPreferencesRepository(
                 .toSet()
 
             val activeTaskId = prefs[Keys.ACTIVE_FOCUS_TASK_ID]?.takeIf { it > 0L }
+            val whiteNoiseVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES])
+            val neteaseCookies = decodeNeteaseCookies(prefs[Keys.NETEASE_COOKIES])
+            val neteaseUid = prefs[Keys.NETEASE_UID]?.takeIf { it > 0L }
+            val neteaseNickname = prefs[Keys.NETEASE_NICKNAME]?.takeIf { it.isNotBlank() }
+            val neteaseAvatarUrl = prefs[Keys.NETEASE_AVATAR_URL]?.takeIf { it.isNotBlank() }
+            val neteaseQuality = NeteaseQualityLevel.fromApiValue(prefs[Keys.NETEASE_QUALITY_LEVEL]).apiValue
+            val skipVipPreview = prefs[Keys.SKIP_VIP_PREVIEW] ?: true
+            val selectedSceneId = prefs[Keys.SELECTED_SCENE_ID]?.takeIf { it.isNotBlank() }
+            val customWallpaperPath = prefs[Keys.CUSTOM_WALLPAPER_PATH]?.takeIf { it.isNotBlank() }
+            val customWallpaperScrimAlpha =
+                (prefs[Keys.CUSTOM_WALLPAPER_SCRIM_ALPHA] ?: 0.18f).coerceIn(0f, 0.40f)
+            val customWallpaperUseDarkTheme = prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] ?: true
+            val staticBackgroundPowerSave = prefs[Keys.STATIC_BACKGROUND_POWER_SAVE] ?: false
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
                 visibleCards = visibleCards,
                 collapsedCards = collapsedCards,
-                focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 120),
-                shortBreakMinutes = (prefs[Keys.SHORT_BREAK_MINUTES] ?: 5).coerceIn(1, 45),
-                longBreakMinutes = (prefs[Keys.LONG_BREAK_MINUTES] ?: 15).coerceIn(5, 60),
+                focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 180),
+                shortBreakMinutes = (prefs[Keys.SHORT_BREAK_MINUTES] ?: 5).coerceIn(1, 60),
+                longBreakMinutes = (prefs[Keys.LONG_BREAK_MINUTES] ?: 15).coerceIn(1, 90),
                 enableSoundAlert = prefs[Keys.ENABLE_SOUND_ALERT] ?: true,
                 enableVibration = prefs[Keys.ENABLE_VIBRATION] ?: true,
-                activeFocusTaskId = activeTaskId
+                activeFocusTaskId = activeTaskId,
+                isNavRailCollapsed = prefs[Keys.IS_NAV_RAIL_COLLAPSED] ?: false,
+                isMusicDrawerOpen = prefs[Keys.IS_MUSIC_DRAWER_OPEN] ?: true,
+                musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.8f).coerceIn(0f, 1f),
+                whiteNoiseMasterVolume = (prefs[Keys.WHITE_NOISE_MASTER_VOLUME] ?: 0.7f).coerceIn(0f, 1f),
+                enabledWhiteNoises = prefs[Keys.ENABLED_WHITE_NOISES] ?: emptySet(),
+                whiteNoiseVolumes = whiteNoiseVolumes,
+                authorizedMusicFolders = prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet(),
+                neteaseCookies = neteaseCookies,
+                neteaseUid = neteaseUid,
+                neteaseNickname = neteaseNickname,
+                neteaseAvatarUrl = neteaseAvatarUrl,
+                neteaseQualityLevel = neteaseQuality,
+                skipVipPreview = skipVipPreview,
+                selectedSceneId = selectedSceneId,
+                customWallpaperPath = customWallpaperPath,
+                customWallpaperScrimAlpha = customWallpaperScrimAlpha,
+                customWallpaperUseDarkTheme = customWallpaperUseDarkTheme,
+                staticBackgroundPowerSave = staticBackgroundPowerSave
             )
         }
 
     suspend fun setNightMode(isNight: Boolean) {
-        dataStore.edit { it[Keys.IS_NIGHT_MODE] = isNight }
+        dataStore.edit { prefs ->
+            prefs[Keys.IS_NIGHT_MODE] = isNight
+            val currentSceneId = prefs[Keys.SELECTED_SCENE_ID]
+            if (currentSceneId == DeskScene.CUSTOM_WALLPAPER.id) {
+                prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] = isNight
+            } else {
+                prefs[Keys.SELECTED_SCENE_ID] = if (isNight) {
+                    DeskScene.RAINY_LAMP.id
+                } else {
+                    DeskScene.AFTERNOON_SUN.id
+                }
+            }
+        }
+    }
+
+    suspend fun setSelectedScene(scene: DeskScene) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SELECTED_SCENE_ID] = scene.id
+            if (scene != DeskScene.CUSTOM_WALLPAPER) {
+                prefs[Keys.IS_NIGHT_MODE] = scene.defaultIsNight
+            } else {
+                val useDark = prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] ?: true
+                prefs[Keys.IS_NIGHT_MODE] = useDark
+            }
+        }
+    }
+
+    suspend fun setCustomWallpaper(path: String?, selectImmediately: Boolean = true) {
+        dataStore.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_WALLPAPER_PATH)
+                if (prefs[Keys.SELECTED_SCENE_ID] == DeskScene.CUSTOM_WALLPAPER.id) {
+                    val isNight = prefs[Keys.IS_NIGHT_MODE] ?: false
+                    prefs[Keys.SELECTED_SCENE_ID] = if (isNight) {
+                        DeskScene.RAINY_LAMP.id
+                    } else {
+                        DeskScene.AFTERNOON_SUN.id
+                    }
+                }
+            } else {
+                prefs[Keys.CUSTOM_WALLPAPER_PATH] = path
+                if (selectImmediately) {
+                    prefs[Keys.SELECTED_SCENE_ID] = DeskScene.CUSTOM_WALLPAPER.id
+                    prefs[Keys.IS_NIGHT_MODE] = prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] ?: true
+                }
+            }
+        }
+    }
+
+    suspend fun setCustomWallpaperScrimAlpha(alpha: Float) {
+        dataStore.edit { it[Keys.CUSTOM_WALLPAPER_SCRIM_ALPHA] = alpha.coerceIn(0f, 0.40f) }
+    }
+
+    suspend fun setCustomWallpaperUseDarkTheme(useDark: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] = useDark
+            if (prefs[Keys.SELECTED_SCENE_ID] == DeskScene.CUSTOM_WALLPAPER.id) {
+                prefs[Keys.IS_NIGHT_MODE] = useDark
+            }
+        }
+    }
+
+    suspend fun setStaticBackgroundPowerSave(enabled: Boolean) {
+        dataStore.edit { it[Keys.STATIC_BACKGROUND_POWER_SAVE] = enabled }
     }
 
     suspend fun setKeepScreenOn(keepOn: Boolean) {
@@ -109,15 +252,15 @@ class UserPreferencesRepository(
     }
 
     suspend fun setFocusMinutes(minutes: Int) {
-        dataStore.edit { it[Keys.FOCUS_MINUTES] = minutes.coerceIn(1, 120) }
+        dataStore.edit { it[Keys.FOCUS_MINUTES] = minutes.coerceIn(1, 180) }
     }
 
     suspend fun setShortBreakMinutes(minutes: Int) {
-        dataStore.edit { it[Keys.SHORT_BREAK_MINUTES] = minutes.coerceIn(1, 45) }
+        dataStore.edit { it[Keys.SHORT_BREAK_MINUTES] = minutes.coerceIn(1, 60) }
     }
 
     suspend fun setLongBreakMinutes(minutes: Int) {
-        dataStore.edit { it[Keys.LONG_BREAK_MINUTES] = minutes.coerceIn(5, 60) }
+        dataStore.edit { it[Keys.LONG_BREAK_MINUTES] = minutes.coerceIn(1, 90) }
     }
 
     suspend fun setEnableSoundAlert(enabled: Boolean) {
@@ -136,5 +279,221 @@ class UserPreferencesRepository(
                 prefs[Keys.ACTIVE_FOCUS_TASK_ID] = taskId
             }
         }
+    }
+
+    suspend fun setNavRailCollapsed(collapsed: Boolean) {
+        dataStore.edit { it[Keys.IS_NAV_RAIL_COLLAPSED] = collapsed }
+    }
+
+    suspend fun setMusicDrawerOpen(open: Boolean) {
+        dataStore.edit { it[Keys.IS_MUSIC_DRAWER_OPEN] = open }
+    }
+
+    suspend fun setMusicVolume(volume: Float) {
+        dataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWhiteNoiseMasterVolume(volume: Float) {
+        dataStore.edit { it[Keys.WHITE_NOISE_MASTER_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWhiteNoiseTrackState(id: String, enabled: Boolean, volume: Float) {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return
+        val clampedVolume = volume.coerceIn(0f, 1f)
+        dataStore.edit { prefs ->
+            val currentEnabled = (prefs[Keys.ENABLED_WHITE_NOISES] ?: emptySet()).toMutableSet()
+            if (enabled) currentEnabled.add(cleanId) else currentEnabled.remove(cleanId)
+            prefs[Keys.ENABLED_WHITE_NOISES] = currentEnabled
+
+            val currentVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES]).toMutableMap()
+            currentVolumes[cleanId] = clampedVolume
+            prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(currentVolumes)
+        }
+    }
+
+    suspend fun turnOffAllWhiteNoises() {
+        dataStore.edit { prefs ->
+            prefs[Keys.ENABLED_WHITE_NOISES] = emptySet()
+        }
+    }
+
+    suspend fun addAuthorizedMusicFolder(folder: AuthorizedMusicFolder) {
+        if (folder.uri.isBlank()) return
+        dataStore.edit { prefs ->
+            val updated = (prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet())
+                .filterNot { raw ->
+                    raw == folder.uri || AuthorizedMusicFolder.decode(raw).uri == folder.uri
+                }
+                .toMutableSet()
+            updated.add(folder.encode())
+            prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] = updated
+        }
+    }
+
+    suspend fun removeAuthorizedMusicFolder(folderUri: String) {
+        if (folderUri.isBlank()) return
+        dataStore.edit { prefs ->
+            val updated = (prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet())
+                .filterNot { raw ->
+                    raw == folderUri || AuthorizedMusicFolder.decode(raw).uri == folderUri
+                }
+                .toSet()
+            prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] = updated
+        }
+    }
+
+    // --- Phase 4: 网易云直连偏好持久化 ---
+
+    suspend fun saveNeteaseCookies(cookies: Map<String, String>) {
+        val cleaned = cookies
+            .filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
+        dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.NETEASE_COOKIES)
+            } else {
+                prefs[Keys.NETEASE_COOKIES] = encodeNeteaseCookies(cleaned)
+            }
+        }
+    }
+
+    suspend fun mergeNeteaseCookies(newCookies: Map<String, String>) {
+        val cleaned = newCookies
+            .filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
+        if (cleaned.isEmpty()) return
+        dataStore.edit { prefs ->
+            val merged = decodeNeteaseCookies(prefs[Keys.NETEASE_COOKIES]).toMutableMap()
+            merged.putAll(cleaned)
+            prefs[Keys.NETEASE_COOKIES] = encodeNeteaseCookies(merged)
+        }
+    }
+
+    suspend fun saveNeteaseAccount(uid: Long?, nickname: String?, avatarUrl: String?) {
+        dataStore.edit { prefs ->
+            if (uid == null || uid <= 0L) {
+                prefs.remove(Keys.NETEASE_UID)
+            } else {
+                prefs[Keys.NETEASE_UID] = uid
+            }
+            if (nickname.isNullOrBlank()) {
+                prefs.remove(Keys.NETEASE_NICKNAME)
+            } else {
+                prefs[Keys.NETEASE_NICKNAME] = nickname
+            }
+            if (avatarUrl.isNullOrBlank()) {
+                prefs.remove(Keys.NETEASE_AVATAR_URL)
+            } else {
+                prefs[Keys.NETEASE_AVATAR_URL] = avatarUrl
+            }
+        }
+    }
+
+    suspend fun setNeteasePublicUid(uid: Long?) {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.NETEASE_COOKIES)
+            prefs.remove(Keys.NETEASE_NICKNAME)
+            prefs.remove(Keys.NETEASE_AVATAR_URL)
+            if (uid == null || uid <= 0L) {
+                prefs.remove(Keys.NETEASE_UID)
+            } else {
+                prefs[Keys.NETEASE_UID] = uid
+            }
+        }
+    }
+
+    suspend fun clearNeteaseAuth() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.NETEASE_COOKIES)
+            prefs.remove(Keys.NETEASE_UID)
+            prefs.remove(Keys.NETEASE_NICKNAME)
+            prefs.remove(Keys.NETEASE_AVATAR_URL)
+        }
+    }
+
+    suspend fun setNeteaseQualityLevel(level: NeteaseQualityLevel) {
+        dataStore.edit { prefs ->
+            prefs[Keys.NETEASE_QUALITY_LEVEL] = level.apiValue
+        }
+    }
+
+    suspend fun setSkipVipPreview(skip: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SKIP_VIP_PREVIEW] = skip
+        }
+    }
+
+    /**
+     * 检查并自动将 Phase 4 遗留的明文 JSON Cookie 迁移为 Keystore AES-GCM 密文存储，
+     * 用户无需重新扫码登录。
+     * @return true 表示本次执行了明文 -> 密文迁移。
+     */
+    suspend fun migrateLegacyPlaintextCookiesIfNeeded(): Boolean {
+        val raw = dataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .first()[Keys.NETEASE_COOKIES]
+            ?.takeIf { it.isNotBlank() }
+            ?: return false
+
+        if (cookieCipher.isEncrypted(raw)) return false
+
+        val legacyCookies = parseCookieJson(raw)
+        if (legacyCookies.isEmpty()) return false
+
+        val encrypted = encodeNeteaseCookies(legacyCookies)
+        if (!cookieCipher.isEncrypted(encrypted)) return false
+
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.NETEASE_COOKIES]
+            if (current == raw) {
+                prefs[Keys.NETEASE_COOKIES] = encrypted
+            }
+        }
+        return true
+    }
+
+    private fun decodeNeteaseCookies(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val jsonPayload = if (cookieCipher.isEncrypted(raw)) {
+            cookieCipher.decrypt(raw) ?: return emptyMap()
+        } else {
+            // 向下兼容 Phase 4 遗留明文 JSON
+            raw
+        }
+        return parseCookieJson(jsonPayload)
+    }
+
+    private fun parseCookieJson(rawJson: String): Map<String, String> {
+        return runCatching {
+            cookieJson.decodeFromString<Map<String, String>>(rawJson)
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeNeteaseCookies(cookies: Map<String, String>): String {
+        val plaintext = cookieJson.encodeToString(cookies)
+        return cookieCipher.encrypt(plaintext) ?: plaintext
+    }
+
+    private fun parseWhiteNoiseVolumes(entries: Set<String>?): Map<String, Float> {
+        if (entries.isNullOrEmpty()) return emptyMap()
+        return buildMap {
+            for (entry in entries) {
+                val sepIndex = entry.indexOf('=')
+                if (sepIndex <= 0 || sepIndex == entry.lastIndex) continue
+                val id = entry.substring(0, sepIndex).trim()
+                val volume = entry.substring(sepIndex + 1).toFloatOrNull()?.coerceIn(0f, 1f)
+                    ?: continue
+                if (id.isNotEmpty()) {
+                    put(id, volume)
+                }
+            }
+        }
+    }
+
+    private fun encodeWhiteNoiseVolumes(volumes: Map<String, Float>): Set<String> {
+        return volumes.entries.map { (id, volume) ->
+            "$id=${volume.coerceIn(0f, 1f)}"
+        }.toSet()
     }
 }

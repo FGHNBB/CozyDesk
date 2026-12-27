@@ -1,22 +1,35 @@
 package com.cozydesk.app.core.di
 
 import android.content.Context
+import com.cozydesk.app.core.audio.MusicPlayerController
+import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
+import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
+import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
-import com.cozydesk.app.data.repository.InMemoryWorkspaceRepository
+import com.cozydesk.app.data.repository.LocalMusicRepository
+import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
-import com.cozydesk.app.data.repository.WorkspaceRepository
+import com.cozydesk.app.domain.contract.NeteaseDataSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * 轻量级应用依赖容器（手动依赖注入，零额外编译器开销）。
- * 为 ViewModel 与 PomodoroForegroundService 提供统一的 Repository 与计时引擎单例。
+ * 为 ViewModel 与后台服务提供统一的数据库、仓库、计时引擎与音频引擎单例。
  */
 class AppContainer(context: Context) {
 
     private val appContext: Context = context.applicationContext
+    private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val database: CozyDeskDatabase by lazy {
         CozyDeskDatabase.create(appContext)
@@ -24,6 +37,10 @@ class AppContainer(context: Context) {
 
     val userPreferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
+    }
+
+    val customWallpaperManager: CustomWallpaperManager by lazy {
+        CustomWallpaperManager(appContext)
     }
 
     val taskRepository: TaskRepository by lazy {
@@ -34,8 +51,12 @@ class AppContainer(context: Context) {
         FocusSessionRepository(database.focusSessionDao())
     }
 
-    val workspacePreviewRepository: WorkspaceRepository by lazy {
-        InMemoryWorkspaceRepository()
+    val localMusicRepository: LocalMusicRepository by lazy {
+        LocalMusicRepository(
+            context = appContext,
+            localTrackDao = database.localTrackDao(),
+            preferencesRepository = userPreferencesRepository
+        )
     }
 
     val pomodoroAlertHelper: PomodoroAlertHelper by lazy {
@@ -50,5 +71,43 @@ class AppContainer(context: Context) {
             focusSessionRepository = focusSessionRepository,
             alertHelper = pomodoroAlertHelper
         )
+    }
+
+    val neteaseDataSource: NeteaseDataSource by lazy {
+        DirectNeteaseClient(
+            cookieProvider = { userPreferencesRepository.preferencesFlow.first().neteaseCookies }
+        )
+    }
+
+    val neteaseRepository: NeteaseRepository by lazy {
+        NeteaseRepository(
+            dataSource = neteaseDataSource,
+            preferencesRepository = userPreferencesRepository
+        )
+    }
+
+    val musicPlayerController: MusicPlayerController by lazy {
+        MusicPlayerController(appContext, neteaseRepository)
+    }
+
+    val whiteNoiseMixerEngine: WhiteNoiseMixerEngine by lazy {
+        WhiteNoiseMixerEngine(appContext).also { mixer ->
+            // 全局监听音乐播放与番茄钟运行态，仅在纯白噪音场景下挂载独立前台服务防 ColorOS 冻结
+            containerScope.launch {
+                combine(
+                    musicPlayerController.state,
+                    pomodoroEngine.state
+                ) { musicState, timerState ->
+                    musicState.isPlaying to timerState.isRunning
+                }
+                    .distinctUntilChanged()
+                    .collect { (isMusicPlaying, isPomodoroRunning) ->
+                        mixer.updateExternalKeepAliveState(
+                            isMusicPlaying = isMusicPlaying,
+                            isPomodoroRunning = isPomodoroRunning
+                        )
+                    }
+            }
+        }
     }
 }

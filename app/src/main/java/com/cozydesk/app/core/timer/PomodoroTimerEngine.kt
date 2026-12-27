@@ -8,11 +8,13 @@ import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.UserPreferences
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,14 +34,53 @@ import kotlin.math.ceil
  *   锁定 `targetEndElapsedMs`，即使切后台或锁屏休眠，唤醒后立即按真实时间差计算剩余秒数，绝不漂移。
  * - 正计时模式（STOPWATCH）：基于累计毫秒 + `elapsedRealtime()` 差值精准递增，支持随时“结束并记录”。
  */
-class PomodoroTimerEngine(
-    private val appContext: Context,
-    private val preferencesRepository: UserPreferencesRepository,
-    private val taskRepository: TaskRepository,
-    private val focusSessionRepository: FocusSessionRepository,
-    private val alertHelper: PomodoroAlertHelper
+class PomodoroTimerEngine internal constructor(
+    private val preferencesFlow: Flow<UserPreferences>,
+    private val saveDefaultMinutes: suspend (PomodoroMode, Int) -> Unit,
+    private val recordFocusSession: suspend (taskId: Long?, mode: String, durationSeconds: Int) -> Unit,
+    private val incrementTaskPomodoro: suspend (taskId: Long) -> Unit,
+    private val playCompletionAlert: suspend (isBreakEnd: Boolean, enableSound: Boolean, enableVibration: Boolean) -> Unit,
+    private val syncForegroundService: (shouldKeepRunning: Boolean) -> Unit,
+    private val elapsedRealtimeProvider: () -> Long,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val autoStartTickLoop: Boolean = true
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    constructor(
+        appContext: Context,
+        preferencesRepository: UserPreferencesRepository,
+        taskRepository: TaskRepository,
+        focusSessionRepository: FocusSessionRepository,
+        alertHelper: PomodoroAlertHelper
+    ) : this(
+        preferencesFlow = preferencesRepository.preferencesFlow,
+        saveDefaultMinutes = { mode, clamped ->
+            when (mode) {
+                PomodoroMode.FOCUS -> preferencesRepository.setFocusMinutes(clamped)
+                PomodoroMode.SHORT_BREAK -> preferencesRepository.setShortBreakMinutes(clamped)
+                PomodoroMode.LONG_BREAK -> preferencesRepository.setLongBreakMinutes(clamped)
+                PomodoroMode.STOPWATCH -> Unit
+            }
+        },
+        recordFocusSession = { taskId, mode, durationSeconds ->
+            focusSessionRepository.recordSession(taskId, mode, durationSeconds)
+        },
+        incrementTaskPomodoro = { taskId ->
+            taskRepository.incrementCompletedPomodoros(taskId)
+        },
+        playCompletionAlert = { isBreakEnd, enableSound, enableVibration ->
+            alertHelper.playCompletionFeedback(isBreakEnd, enableSound, enableVibration)
+        },
+        syncForegroundService = { keepRunning ->
+            if (keepRunning) {
+                PomodoroForegroundService.startOrSync(appContext)
+            } else {
+                PomodoroForegroundService.stop(appContext)
+            }
+        },
+        elapsedRealtimeProvider = { SystemClock.elapsedRealtime() }
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     private var latestPreferences = UserPreferences()
     private var hasCustomDurationOverride = false
@@ -70,7 +111,7 @@ class PomodoroTimerEngine(
     init {
         // 响应 DataStore 偏好变化（例如在设置里修改默认番茄/休息时长）
         scope.launch {
-            preferencesRepository.preferencesFlow.collect { prefs ->
+            preferencesFlow.collect { prefs ->
                 val previous = latestPreferences
                 latestPreferences = prefs
                 syncIdleDurationIfConfigChanged(previous, prefs)
@@ -128,7 +169,7 @@ class PomodoroTimerEngine(
         val current = _state.value
         if (current.isRunning) return
 
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedRealtimeProvider()
         if (current.mode == PomodoroMode.STOPWATCH) {
             stopwatchStartElapsedMs = now
         } else {
@@ -140,15 +181,17 @@ class PomodoroTimerEngine(
         }
 
         _state.update { it.copy(isRunning = true) }
-        PomodoroForegroundService.startOrSync(appContext)
-        startTickLoop()
+        syncForegroundService(true)
+        if (autoStartTickLoop) {
+            startTickLoop()
+        }
     }
 
     fun pause() {
         val current = _state.value
         if (!current.isRunning) return
 
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedRealtimeProvider()
         if (current.mode == PomodoroMode.STOPWATCH) {
             stopwatchAccumulatedMs += (now - stopwatchStartElapsedMs).coerceAtLeast(0L)
             stopwatchStartElapsedMs = 0L
@@ -163,7 +206,7 @@ class PomodoroTimerEngine(
         tickJob?.cancel()
         tickJob = null
         // 暂停时保留通知栏“继续/重置”操作，直到用户重置或切换模式
-        PomodoroForegroundService.startOrSync(appContext)
+        syncForegroundService(true)
     }
 
     fun reset() {
@@ -228,7 +271,7 @@ class PomodoroTimerEngine(
         if (current.mode != PomodoroMode.STOPWATCH) return
 
         val elapsedMs = if (current.isRunning) {
-            stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs).coerceAtLeast(0L)
+            stopwatchAccumulatedMs + (elapsedRealtimeProvider() - stopwatchStartElapsedMs).coerceAtLeast(0L)
         } else {
             stopwatchAccumulatedMs
         }
@@ -250,14 +293,14 @@ class PomodoroTimerEngine(
         }
 
         scope.launch {
-            focusSessionRepository.recordSession(
-                taskId = boundTaskId,
-                mode = PomodoroMode.STOPWATCH.name,
-                durationSeconds = elapsedSeconds
+            recordFocusSession(
+                boundTaskId,
+                PomodoroMode.STOPWATCH.name,
+                elapsedSeconds
             )
             // 若正计时满 25 分钟且绑定了任务，也为其累加 1 个番茄（或仅记时长，保持直观）
             if (boundTaskId != null && elapsedSeconds >= latestPreferences.focusMinutes * 60) {
-                taskRepository.incrementCompletedPomodoros(boundTaskId)
+                incrementTaskPomodoro(boundTaskId)
             }
             val durationText = formatFriendlyDuration(elapsedSeconds)
             val suffix = if (boundTaskTitle != null) "（$boundTaskTitle）" else ""
@@ -273,9 +316,9 @@ class PomodoroTimerEngine(
         if (current.mode == PomodoroMode.STOPWATCH) return
 
         val clamped = when (current.mode) {
-            PomodoroMode.FOCUS -> minutes.coerceIn(1, 120)
-            PomodoroMode.SHORT_BREAK -> minutes.coerceIn(1, 45)
-            PomodoroMode.LONG_BREAK -> minutes.coerceIn(5, 60)
+            PomodoroMode.FOCUS -> minutes.coerceIn(1, 180)
+            PomodoroMode.SHORT_BREAK -> minutes.coerceIn(1, 60)
+            PomodoroMode.LONG_BREAK -> minutes.coerceIn(1, 90)
             PomodoroMode.STOPWATCH -> return
         }
 
@@ -294,13 +337,35 @@ class PomodoroTimerEngine(
 
         if (saveAsDefault) {
             scope.launch {
-                when (current.mode) {
-                    PomodoroMode.FOCUS -> preferencesRepository.setFocusMinutes(clamped)
-                    PomodoroMode.SHORT_BREAK -> preferencesRepository.setShortBreakMinutes(clamped)
-                    PomodoroMode.LONG_BREAK -> preferencesRepository.setLongBreakMinutes(clamped)
-                    PomodoroMode.STOPWATCH -> Unit
-                }
+                saveDefaultMinutes(current.mode, clamped)
             }
+        }
+    }
+
+    internal fun evaluateTickAtCurrentClock(): Boolean {
+        val current = _state.value
+        if (!current.isRunning) return false
+        val now = elapsedRealtimeProvider()
+
+        if (current.mode == PomodoroMode.STOPWATCH) {
+            val elapsedMs = stopwatchAccumulatedMs + (now - stopwatchStartElapsedMs).coerceAtLeast(0L)
+            val elapsedSec = (elapsedMs / 1_000L).toInt()
+            if (elapsedSec != current.displaySeconds) {
+                _state.update { it.copy(displaySeconds = elapsedSec) }
+            }
+            return false
+        } else {
+            val rem = (targetEndElapsedMs - now).coerceAtLeast(0L)
+            remainingMs = rem
+            val remSec = ceil(rem / 1_000.0).toInt()
+            if (remSec != current.displaySeconds) {
+                _state.update { it.copy(displaySeconds = remSec) }
+            }
+            if (rem <= 0L) {
+                handleCountdownCompleted()
+                return true
+            }
+            return false
         }
     }
 
@@ -308,26 +373,8 @@ class PomodoroTimerEngine(
         tickJob?.cancel()
         tickJob = scope.launch {
             while (isActive && _state.value.isRunning) {
-                val now = SystemClock.elapsedRealtime()
-                val current = _state.value
-
-                if (current.mode == PomodoroMode.STOPWATCH) {
-                    val elapsedMs = stopwatchAccumulatedMs + (now - stopwatchStartElapsedMs).coerceAtLeast(0L)
-                    val elapsedSec = (elapsedMs / 1_000L).toInt()
-                    if (elapsedSec != current.displaySeconds) {
-                        _state.update { it.copy(displaySeconds = elapsedSec) }
-                    }
-                } else {
-                    val rem = (targetEndElapsedMs - now).coerceAtLeast(0L)
-                    remainingMs = rem
-                    val remSec = ceil(rem / 1_000.0).toInt()
-                    if (remSec != current.displaySeconds) {
-                        _state.update { it.copy(displaySeconds = remSec) }
-                    }
-                    if (rem <= 0L) {
-                        handleCountdownCompleted()
-                        break
-                    }
+                if (evaluateTickAtCurrentClock()) {
+                    break
                 }
                 delay(250L)
             }
@@ -365,27 +412,28 @@ class PomodoroTimerEngine(
                 isRunning = false,
                 totalSeconds = nextSeconds,
                 displaySeconds = nextSeconds,
-                completedFocusInCycle = nextCycleCount
+                completedFocusInCycle = nextCycleCount,
+                completionPulseId = it.completionPulseId + 1L
             )
         }
 
         scope.launch {
             // 1. 柔和声音 + 双脉冲震动反馈
-            alertHelper.playCompletionFeedback(
-                isBreakEnd = completedMode.isBreak,
-                enableSound = latestPreferences.enableSoundAlert,
-                enableVibration = latestPreferences.enableVibration
+            playCompletionAlert(
+                completedMode.isBreak,
+                latestPreferences.enableSoundAlert,
+                latestPreferences.enableVibration
             )
 
             // 2. 专注完成：写入 focus_sessions 并为绑定任务累加番茄数
             if (completedMode == PomodoroMode.FOCUS) {
-                focusSessionRepository.recordSession(
-                    taskId = boundTaskId,
-                    mode = PomodoroMode.FOCUS.name,
-                    durationSeconds = completedSeconds
+                recordFocusSession(
+                    boundTaskId,
+                    PomodoroMode.FOCUS.name,
+                    completedSeconds
                 )
                 if (boundTaskId != null) {
-                    taskRepository.incrementCompletedPomodoros(boundTaskId)
+                    incrementTaskPomodoro(boundTaskId)
                 }
                 val mins = (completedSeconds / 60).coerceAtLeast(1)
                 val taskHint = if (boundTaskTitle != null) " ·「$boundTaskTitle」+1 🍅" else ""
@@ -430,7 +478,7 @@ class PomodoroTimerEngine(
     private fun stopTickAndService() {
         tickJob?.cancel()
         tickJob = null
-        PomodoroForegroundService.stop(appContext)
+        syncForegroundService(false)
     }
 
     private fun configuredSecondsFor(mode: PomodoroMode, prefs: UserPreferences): Int = when (mode) {

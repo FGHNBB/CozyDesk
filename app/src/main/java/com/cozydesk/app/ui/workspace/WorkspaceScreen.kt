@@ -1,14 +1,17 @@
 package com.cozydesk.app.ui.workspace
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,392 +21,389 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.cozydesk.app.domain.model.DeskCardType
-import com.cozydesk.app.domain.model.MusicSourceType
-import com.cozydesk.app.domain.model.PomodoroMode
-import com.cozydesk.app.domain.model.StudyTask
+import com.cozydesk.app.domain.model.WorkspaceDestination
 import com.cozydesk.app.ui.components.CozyRoomBackground
-import com.cozydesk.app.ui.components.FloatingToolbar
 import com.cozydesk.app.ui.theme.CozyDeskTheme
-import com.cozydesk.app.ui.workspace.cards.MusicPlayerCard
-import com.cozydesk.app.ui.workspace.cards.PlannerCard
-import com.cozydesk.app.ui.workspace.cards.PomodoroCard
-import com.cozydesk.app.ui.workspace.cards.WhiteNoiseCard
+import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
+import com.cozydesk.app.ui.workspace.panels.DeskPomodoroWidget
+import com.cozydesk.app.ui.workspace.panels.FloatingTopBar
+import com.cozydesk.app.ui.workspace.panels.MusicStationDrawer
+import com.cozydesk.app.ui.workspace.panels.NeteaseQrLoginDialog
+import com.cozydesk.app.ui.workspace.panels.PlannerFullView
+import com.cozydesk.app.ui.workspace.panels.PureFullscreenOverlay
+import com.cozydesk.app.ui.workspace.panels.QuickPlannerOverlay
+import com.cozydesk.app.ui.workspace.panels.SettingsFullView
+import kotlinx.coroutines.delay
 
 /**
- * 平板横屏三栏非对称沉浸式书桌主界面（左右齐平 + 悬浮工具栏居中）：
- * - 四周安全边距 24.dp，卡片间距 16.dp；
- * - 左栏专注区（宽 34%，上限 420.dp）：上番茄钟 (~48%) + 下今日计划 (~52%)；
- * - 中栏场景呼吸区（宽 32% 弹性伸缩）：顶部居中悬浮控制栏，底部居中当前专注状态胶囊；
- *   点击中栏空白区域一键切换「极简专注模式」（渐隐非核心卡片，保留番茄钟）；
- * - 右栏氛围区（宽 34%，上限 420.dp，与左栏顶部齐平）：上双源音乐 (~50%) + 下白噪音混音台 (~50%)。
+ * Phase 5 平板大屏 + 分屏三档响应式沉浸式 CozyDesk 主工作台：
+ * - `>= 1100.dp`（OPPO Pad 5 Pro 13.8 寸全屏）：左栏、中央书桌、右侧音乐台三栏舒展共存；
+ * - `720–1099.dp`（中等横屏/2:1 分屏）：展开右侧音乐台时自动收起左栏避让，保障中央番茄钟清晰舒展；
+ * - `< 720.dp` 或高度 `< 580.dp`（窄分屏/小窗）：右侧音乐台转为模态抽屉覆盖，番茄钟切换紧凑圆环与字号防截断。
  */
 @Composable
 fun WorkspaceScreen(
     uiState: WorkspaceUiState,
-    onToggleTheme: () -> Unit,
-    onToggleKeepScreenOn: () -> Unit,
-    onToggleMinimalFocus: () -> Unit,
-    onToggleCardExpanded: (DeskCardType) -> Unit,
-    onSetCardVisible: (DeskCardType, Boolean) -> Unit,
-    onRestoreAllCards: () -> Unit,
-    onUpdateFocusMinutes: (Int) -> Unit,
-    onUpdateShortBreakMinutes: (Int) -> Unit,
-    onUpdateLongBreakMinutes: (Int) -> Unit,
-    onSetEnableSoundAlert: (Boolean) -> Unit,
-    onSetEnableVibration: (Boolean) -> Unit,
-    onSelectPomodoroMode: (PomodoroMode) -> Unit,
-    onTogglePomodoroStartPause: () -> Unit,
-    onResetPomodoro: () -> Unit,
-    onSkipPomodoroPhase: () -> Unit,
-    onFinishStopwatchAndRecord: () -> Unit,
-    onSetQuickTimerDuration: (minutes: Int, saveAsDefault: Boolean) -> Unit,
-    onAddTask: (title: String, subjectTag: String?, estimatedPomodoros: Int) -> Unit,
-    onUpdateTask: (StudyTask) -> Unit,
-    onToggleTaskCompleted: (StudyTask) -> Unit,
-    onDeleteTask: (Long) -> Unit,
-    onClearCompletedTasks: () -> Unit,
-    onSelectActiveTask: (Long?) -> Unit,
-    onClearActiveTask: () -> Unit,
-    onDismissNotice: () -> Unit,
-    onSwitchMusicSource: (MusicSourceType) -> Unit,
-    onToggleMusicPlaying: () -> Unit,
-    onToggleWhiteNoise: (String) -> Unit,
-    onWhiteNoiseVolumeChange: (String, Float) -> Unit,
+    actions: WorkspaceActions,
     modifier: Modifier = Modifier
 ) {
-    val pomodoroState = uiState.cardState(DeskCardType.POMODORO)
-    val plannerState = uiState.cardState(DeskCardType.PLANNER)
-    val musicState = uiState.cardState(DeskCardType.MUSIC)
-    val noiseState = uiState.cardState(DeskCardType.WHITE_NOISE)
+    val bannerMessage = uiState.bannerMessage
+    LaunchedEffect(bannerMessage) {
+        if (bannerMessage != null) {
+            delay(3_400L)
+            actions.onDismissNotice()
+        }
+    }
 
-    val showPomodoro = pomodoroState.isVisible
-    val showPlanner = plannerState.isVisible && !uiState.isMinimalFocusMode
-    val showMusic = musicState.isVisible && !uiState.isMinimalFocusMode
-    val showNoise = noiseState.isVisible && !uiState.isMinimalFocusMode
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 1100.dp && maxHeight >= 580.dp
+        val isCompactWindow = maxWidth < 720.dp || maxHeight < 580.dp
+        val useModalMusicDrawer = isCompactWindow
+        val effectiveNavRailCollapsed = when {
+            isWideScreen -> uiState.isNavRailCollapsed
+            maxWidth < 720.dp -> true
+            // 720–1099.dp：打开右侧音乐台时自动折叠左栏，为中央书桌番茄钟留出充裕宽度
+            else -> uiState.isNavRailCollapsed || uiState.isMusicDrawerOpen
+        }
+        val sideDrawerWidth = when {
+            maxWidth >= 1100.dp -> 368.dp
+            maxWidth >= 720.dp -> 340.dp
+            else -> (maxWidth - 28.dp).coerceIn(290.dp, 368.dp)
+        }
+        val outerPadding = if (isCompactWindow) 10.dp else 16.dp
+        val columnSpacing = if (isCompactWindow) 10.dp else 14.dp
 
-    val toolbarAlpha by animateFloatAsState(
-        targetValue = if (uiState.isMinimalFocusMode) 0.62f else 1f,
-        animationSpec = tween(320),
-        label = "toolbarFocusAlpha"
-    )
+        // Layer 1: 全屏多场景 / 自定义壁纸温馨书房背景
+        CozyRoomBackground(
+            scene = uiState.deskScene,
+            themeMode = uiState.themeMode,
+            customWallpaperPath = uiState.preferences.customWallpaperPath,
+            customWallpaperScrimAlpha = uiState.preferences.customWallpaperScrimAlpha
+        )
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Layer 1: 底层昼夜温馨小屋书桌场景
-        CozyRoomBackground(themeMode = uiState.themeMode)
-
-        // Layer 2: 左右齐平三栏非对称工作台布局
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
+        // Layer 2: 标准工作台布局（进入纯净全屏时平滑淡出）
+        AnimatedVisibility(
+            visible = !uiState.isPureFullscreen,
+            enter = fadeIn(tween(300)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.fillMaxSize()
         ) {
-            val sideColumnWidth = minOf(maxWidth * 0.34f, 420.dp)
-
             Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(outerPadding),
+                horizontalArrangement = Arrangement.spacedBy(columnSpacing)
             ) {
-                // === 左栏：专注区（宽 34%，上限 420.dp）===
+                // 左侧可折叠导航栏
+                DeskNavigationRail(
+                    selectedDestination = uiState.destination,
+                    isCollapsed = effectiveNavRailCollapsed,
+                    todayStats = uiState.todayStats,
+                    activeTaskCount = uiState.activeTasks.size,
+                    onSelectDestination = actions.onSelectDestination,
+                    onToggleCollapse = actions.onToggleNavRail
+                )
+
+                // 中央主工作区：顶部 3 胶囊悬浮栏 + 一级页面内容
                 Column(
-                    modifier = Modifier
-                        .width(sideColumnWidth)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    val leftBothVisible = showPomodoro && showPlanner
-                    val pomodoroModifier = when {
-                        !pomodoroState.isExpanded -> Modifier.fillMaxWidth()
-                        leftBothVisible && plannerState.isExpanded -> Modifier
-                            .fillMaxWidth()
-                            .weight(0.48f)
-                        uiState.isMinimalFocusMode -> Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.50f)
-                        else -> Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    }
-
-                    val plannerModifier = when {
-                        !plannerState.isExpanded -> Modifier.fillMaxWidth()
-                        leftBothVisible && pomodoroState.isExpanded -> Modifier
-                            .fillMaxWidth()
-                            .weight(0.52f)
-                        else -> Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    }
-
-                    AnimatedVisibility(
-                        visible = showPomodoro,
-                        enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f),
-                        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.96f),
-                        modifier = pomodoroModifier
-                    ) {
-                        PomodoroCard(
-                            state = uiState.pomodoro,
-                            todayStats = uiState.todayStats,
-                            isExpanded = pomodoroState.isExpanded,
-                            onToggleExpanded = { onToggleCardExpanded(DeskCardType.POMODORO) },
-                            onSelectMode = onSelectPomodoroMode,
-                            onToggleStartPause = onTogglePomodoroStartPause,
-                            onReset = onResetPomodoro,
-                            onSkipPhase = onSkipPomodoroPhase,
-                            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
-                            onSetQuickDuration = onSetQuickTimerDuration,
-                            modifier = if (pomodoroState.isExpanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = showPlanner,
-                        enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f),
-                        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.96f),
-                        modifier = plannerModifier
-                    ) {
-                        PlannerCard(
-                            activeTasks = uiState.activeTasks,
-                            completedTasks = uiState.completedTasks,
-                            activeFocusTaskId = uiState.preferences.activeFocusTaskId,
-                            isExpanded = plannerState.isExpanded,
-                            onToggleExpanded = { onToggleCardExpanded(DeskCardType.PLANNER) },
-                            onAddTask = onAddTask,
-                            onUpdateTask = onUpdateTask,
-                            onToggleTaskCompleted = onToggleTaskCompleted,
-                            onDeleteTask = onDeleteTask,
-                            onClearCompletedTasks = onClearCompletedTasks,
-                            onSelectActiveTask = onSelectActiveTask,
-                            modifier = if (plannerState.isExpanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-
-                // === 中栏：场景呼吸区（宽 32% 弹性伸缩），点击空白切换极简专注模式 ===
-                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onToggleMinimalFocus
-                        )
                 ) {
-                    FocusStatusCapsule(
-                        activeTaskTitle = uiState.activeFocusTask?.title,
-                        isMinimalFocusMode = uiState.isMinimalFocusMode,
-                        isPomodoroRunning = uiState.pomodoro.isRunning,
-                        onCapsuleClick = onToggleMinimalFocus,
-                        onClearActiveTask = onClearActiveTask,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 4.dp)
+                    FloatingTopBar(
+                        currentScene = uiState.deskScene,
+                        hasCustomWallpaper = !uiState.preferences.customWallpaperPath.isNullOrBlank(),
+                        customWallpaperScrimAlpha = uiState.preferences.customWallpaperScrimAlpha,
+                        customWallpaperUseDarkTheme = uiState.preferences.customWallpaperUseDarkTheme,
+                        pomodoroMode = uiState.pomodoro.mode,
+                        isMusicDrawerOpen = uiState.isMusicDrawerOpen,
+                        isQuickPlannerOpen = uiState.isQuickPlannerOverlayOpen,
+                        isKeepScreenOn = uiState.isKeepScreenOn,
+                        activeTaskCount = uiState.activeTasks.size,
+                        onSelectScene = actions.onSelectScene,
+                        onPickCustomWallpaper = actions.onPickCustomWallpaper,
+                        onCustomWallpaperScrimChange = actions.onCustomWallpaperScrimChange,
+                        onCustomWallpaperDarkThemeChange = actions.onCustomWallpaperDarkThemeChange,
+                        onSelectPomodoroMode = actions.onSelectPomodoroMode,
+                        onToggleMusicDrawer = actions.onToggleMusicDrawer,
+                        onToggleQuickPlanner = actions.onToggleQuickPlanner,
+                        onToggleKeepScreenOn = actions.onToggleKeepScreenOn
                     )
+
+                    Spacer(modifier = Modifier.height(if (isCompactWindow) 8.dp else 12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.destination,
+                            transitionSpec = {
+                                fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                            },
+                            label = "workspaceDestinationContent"
+                        ) { destination ->
+                            when (destination) {
+                                WorkspaceDestination.FOCUS_SPACE -> {
+                                    // 专注空间：上方大面积留白展示窗景，书桌番茄钟锚定于底部木桌中央
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        DeskPomodoroWidget(
+                                            state = uiState.pomodoro,
+                                            todayStats = uiState.todayStats,
+                                            activeTasks = uiState.activeTasks,
+                                            compactLayout = isCompactWindow,
+                                            onToggleStartPause = actions.onTogglePomodoroStartPause,
+                                            onReset = actions.onResetPomodoro,
+                                            onSkipPhase = actions.onSkipPomodoroPhase,
+                                            onFinishStopwatchAndRecord = actions.onFinishStopwatchAndRecord,
+                                            onSetQuickDuration = actions.onSetQuickTimerDuration,
+                                            onSelectActiveTask = actions.onSelectActiveTask,
+                                            onEnterPureFullscreen = actions.onEnterPureFullscreen,
+                                            modifier = Modifier.padding(bottom = if (isCompactWindow) 2.dp else 4.dp)
+                                        )
+                                    }
+                                }
+
+                                WorkspaceDestination.PLANNER -> {
+                                    PlannerFullView(
+                                        activeTasks = uiState.activeTasks,
+                                        completedTasks = uiState.completedTasks,
+                                        activeFocusTask = uiState.activeFocusTask,
+                                        todayStats = uiState.todayStats,
+                                        onAddTask = actions.onAddTask,
+                                        onUpdateTask = actions.onUpdateTask,
+                                        onToggleTaskCompleted = actions.onToggleTaskCompleted,
+                                        onDeleteTask = actions.onDeleteTask,
+                                        onClearCompletedTasks = actions.onClearCompletedTasks,
+                                        onSelectActiveTask = actions.onSelectActiveTask,
+                                        onFocusTaskAndOpenSpace = actions.onFocusTaskAndOpenSpace
+                                    )
+                                }
+
+                                WorkspaceDestination.SETTINGS -> {
+                                    SettingsFullView(
+                                        preferences = uiState.preferences,
+                                        musicState = uiState.musicState,
+                                        neteaseState = uiState.neteaseState,
+                                        onUpdateFocusMinutes = actions.onUpdateFocusMinutes,
+                                        onUpdateShortBreakMinutes = actions.onUpdateShortBreakMinutes,
+                                        onUpdateLongBreakMinutes = actions.onUpdateLongBreakMinutes,
+                                        onSetEnableSoundAlert = actions.onSetEnableSoundAlert,
+                                        onSetEnableVibration = actions.onSetEnableVibration,
+                                        onToggleKeepScreenOn = actions.onToggleKeepScreenOn,
+                                        onSelectScene = actions.onSelectScene,
+                                        onPickCustomWallpaper = actions.onPickCustomWallpaper,
+                                        onClearCustomWallpaper = actions.onClearCustomWallpaper,
+                                        onCustomWallpaperScrimChange = actions.onCustomWallpaperScrimChange,
+                                        onCustomWallpaperDarkThemeChange = actions.onCustomWallpaperDarkThemeChange,
+                                        onSetStaticBackgroundPowerSave = actions.onSetStaticBackgroundPowerSave,
+                                        onImportMusicFolder = actions.onImportMusicFolder,
+                                        onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
+                                        onRescanFolders = actions.onRescanFolders,
+                                        onRemoveFolder = actions.onRemoveFolder,
+                                        onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
+                                        onLogoutNetease = actions.onLogoutNetease,
+                                        onUpdateNeteaseQuality = actions.onUpdateNeteaseQuality,
+                                        onSetSkipVipPreview = actions.onSetSkipVipPreview,
+                                        onApplyNeteasePublicUid = actions.onApplyNeteasePublicUid,
+                                        onApplyNeteaseManualCookie = actions.onApplyNeteaseManualCookie
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // === 右栏：氛围区（宽 34%，上限 420.dp，与左栏顶部齐平）===
-                Column(
-                    modifier = Modifier
-                        .width(sideColumnWidth)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    val rightBothVisible = showMusic && showNoise
-                    val musicModifier = when {
-                        !musicState.isExpanded -> Modifier.fillMaxWidth()
-                        rightBothVisible && noiseState.isExpanded -> Modifier
-                            .fillMaxWidth()
-                            .weight(0.50f)
-                        else -> Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    }
-
-                    val noiseModifier = when {
-                        !noiseState.isExpanded -> Modifier.fillMaxWidth()
-                        rightBothVisible && musicState.isExpanded -> Modifier
-                            .fillMaxWidth()
-                            .weight(0.50f)
-                        else -> Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    }
-
+                // 右侧常驻滑入抽屉（>= 720.dp 且高度 >= 580.dp）
+                if (!useModalMusicDrawer) {
                     AnimatedVisibility(
-                        visible = showMusic,
-                        enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f),
-                        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.96f),
-                        modifier = musicModifier
+                        visible = uiState.isMusicDrawerOpen,
+                        enter = fadeIn(tween(240)) +
+                            slideInHorizontally(tween(280)) { it / 2 } +
+                            expandHorizontally(tween(280), expandFrom = Alignment.End),
+                        exit = fadeOut(tween(180)) +
+                            slideOutHorizontally(tween(220)) { it / 2 } +
+                            shrinkHorizontally(tween(220), shrinkTowards = Alignment.End)
                     ) {
-                        MusicPlayerCard(
-                            state = uiState.musicPlayer,
-                            isExpanded = musicState.isExpanded,
-                            onToggleExpanded = { onToggleCardExpanded(DeskCardType.MUSIC) },
-                            onSwitchSource = onSwitchMusicSource,
-                            onTogglePlaying = onToggleMusicPlaying,
-                            modifier = if (musicState.isExpanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = showNoise,
-                        enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f),
-                        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.96f),
-                        modifier = noiseModifier
-                    ) {
-                        WhiteNoiseCard(
-                            channels = uiState.whiteNoiseChannels,
-                            selectedChannelId = uiState.selectedNoiseChannelId,
-                            collapsedSummary = uiState.activeWhiteNoiseSummary,
-                            isExpanded = noiseState.isExpanded,
-                            onToggleExpanded = { onToggleCardExpanded(DeskCardType.WHITE_NOISE) },
-                            onToggleChannel = onToggleWhiteNoise,
-                            onVolumeChange = onWhiteNoiseVolumeChange,
-                            modifier = if (noiseState.isExpanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                        MusicStationDrawer(
+                            musicState = uiState.musicState,
+                            whiteNoiseState = uiState.whiteNoiseState,
+                            neteaseState = uiState.neteaseState,
+                            onClose = actions.onToggleMusicDrawer,
+                            onOpenSettings = { actions.onSelectDestination(WorkspaceDestination.SETTINGS) },
+                            onSelectMusicSource = actions.onSelectMusicSource,
+                            onImportMusicFolder = actions.onImportMusicFolder,
+                            onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
+                            onSelectFolderFilter = actions.onSelectFolderFilter,
+                            onPlayTrack = actions.onPlayTrack,
+                            onToggleMusicPlayPause = actions.onToggleMusicPlayPause,
+                            onSeekMusic = actions.onSeekMusic,
+                            onSkipMusicNext = actions.onSkipMusicNext,
+                            onSkipMusicPrevious = actions.onSkipMusicPrevious,
+                            onCycleRepeatMode = actions.onCycleRepeatMode,
+                            onMusicVolumeChange = actions.onMusicVolumeChange,
+                            onToggleWhiteNoise = actions.onToggleWhiteNoise,
+                            onWhiteNoiseVolumeChange = actions.onWhiteNoiseVolumeChange,
+                            onWhiteNoiseMasterVolumeChange = actions.onWhiteNoiseMasterVolumeChange,
+                            onTurnOffAllWhiteNoise = actions.onTurnOffAllWhiteNoise,
+                            onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
+                            onSelectNeteasePlaylist = actions.onSelectNeteasePlaylist,
+                            onRefreshNeteasePlaylists = actions.onRefreshNeteasePlaylists,
+                            onPlayNeteaseTrack = actions.onPlayNeteaseTrack,
+                            modifier = Modifier.width(sideDrawerWidth)
                         )
                     }
                 }
             }
         }
 
-        // Layer 3: 顶层居中悬浮控制栏（悬停于中栏呼吸区顶部，与左右两栏顶部齐平）
-        Column(
+        // Layer 2.5: 窄屏/分屏模式下的右侧模态专注音乐台抽屉（不挤压中央番茄钟）
+        if (useModalMusicDrawer) {
+            AnimatedVisibility(
+                visible = !uiState.isPureFullscreen && uiState.isMusicDrawerOpen,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 半透暖咖遮罩（严禁纯黑），点击背景关闭抽屉
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF1A1410).copy(alpha = 0.42f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = actions.onToggleMusicDrawer
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(outerPadding)
+                    ) {
+                        MusicStationDrawer(
+                            musicState = uiState.musicState,
+                            whiteNoiseState = uiState.whiteNoiseState,
+                            neteaseState = uiState.neteaseState,
+                            onClose = actions.onToggleMusicDrawer,
+                            onOpenSettings = {
+                                actions.onToggleMusicDrawer()
+                                actions.onSelectDestination(WorkspaceDestination.SETTINGS)
+                            },
+                            onSelectMusicSource = actions.onSelectMusicSource,
+                            onImportMusicFolder = actions.onImportMusicFolder,
+                            onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
+                            onSelectFolderFilter = actions.onSelectFolderFilter,
+                            onPlayTrack = actions.onPlayTrack,
+                            onToggleMusicPlayPause = actions.onToggleMusicPlayPause,
+                            onSeekMusic = actions.onSeekMusic,
+                            onSkipMusicNext = actions.onSkipMusicNext,
+                            onSkipMusicPrevious = actions.onSkipMusicPrevious,
+                            onCycleRepeatMode = actions.onCycleRepeatMode,
+                            onMusicVolumeChange = actions.onMusicVolumeChange,
+                            onToggleWhiteNoise = actions.onToggleWhiteNoise,
+                            onWhiteNoiseVolumeChange = actions.onWhiteNoiseVolumeChange,
+                            onWhiteNoiseMasterVolumeChange = actions.onWhiteNoiseMasterVolumeChange,
+                            onTurnOffAllWhiteNoise = actions.onTurnOffAllWhiteNoise,
+                            onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
+                            onSelectNeteasePlaylist = actions.onSelectNeteasePlaylist,
+                            onRefreshNeteasePlaylists = actions.onRefreshNeteasePlaylists,
+                            onPlayNeteaseTrack = actions.onPlayNeteaseTrack,
+                            modifier = Modifier.width(sideDrawerWidth)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Layer 3: 顶栏「待办速览」轻量浮层
+        AnimatedVisibility(
+            visible = !uiState.isPureFullscreen && uiState.isQuickPlannerOverlayOpen,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            QuickPlannerOverlay(
+                activeTasks = uiState.activeTasks,
+                activeFocusTaskId = uiState.preferences.activeFocusTaskId,
+                onAddTask = actions.onAddTask,
+                onToggleTaskCompleted = actions.onToggleTaskCompleted,
+                onFocusTaskAndOpenSpace = { taskId ->
+                    actions.onToggleQuickPlanner()
+                    actions.onFocusTaskAndOpenSpace(taskId)
+                },
+                onOpenFullPlanner = {
+                    actions.onToggleQuickPlanner()
+                    actions.onSelectDestination(WorkspaceDestination.PLANNER)
+                },
+                onDismiss = actions.onToggleQuickPlanner
+            )
+        }
+
+        // Layer 4: 纯净全屏专注覆盖层
+        AnimatedVisibility(
+            visible = uiState.isPureFullscreen,
+            enter = fadeIn(tween(340)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            PureFullscreenOverlay(
+                state = uiState.pomodoro,
+                todayStats = uiState.todayStats,
+                onToggleStartPause = actions.onTogglePomodoroStartPause,
+                onExitPureFullscreen = actions.onExitPureFullscreen
+            )
+        }
+
+        // Layer 5: 非侵入式顶部提示胶囊（自动淡出 / 点击立即关闭）
+        AnimatedVisibility(
+            visible = bannerMessage != null,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(top = if (uiState.isPureFullscreen) 22.dp else 72.dp)
         ) {
-            FloatingToolbar(
-                preferences = uiState.preferences,
-                cardStates = uiState.cardStates,
-                onToggleTheme = onToggleTheme,
-                onToggleKeepScreenOn = onToggleKeepScreenOn,
-                onSetCardVisible = onSetCardVisible,
-                onRestoreAllCards = onRestoreAllCards,
-                onUpdateFocusMinutes = onUpdateFocusMinutes,
-                onUpdateShortBreakMinutes = onUpdateShortBreakMinutes,
-                onUpdateLongBreakMinutes = onUpdateLongBreakMinutes,
-                onSetEnableSoundAlert = onSetEnableSoundAlert,
-                onSetEnableVibration = onSetEnableVibration,
-                modifier = Modifier.alpha(toolbarAlpha)
+            val message = bannerMessage ?: return@AnimatedVisibility
+            NoticeBannerPill(
+                message = message,
+                onDismiss = actions.onDismissNotice
             )
-
-            // 轻量非侵入式完成/权限提示胶囊
-            AnimatedVisibility(
-                visible = uiState.bannerMessage != null,
-                enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 2 },
-                exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 }
-            ) {
-                val message = uiState.bannerMessage ?: return@AnimatedVisibility
-                NoticeBannerPill(
-                    message = message,
-                    onDismiss = onDismissNotice
-                )
-            }
         }
-    }
-}
 
-/**
- * 中栏底部居中极简专注状态胶囊：同步显示当前绑定任务，支持一键取消绑定或切换极简专注模式。
- */
-@Composable
-private fun FocusStatusCapsule(
-    activeTaskTitle: String?,
-    isMinimalFocusMode: Boolean,
-    isPomodoroRunning: Boolean,
-    onCapsuleClick: () -> Unit,
-    onClearActiveTask: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val deskColors = CozyDeskTheme.colors
-
-    Surface(
-        onClick = onCapsuleClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = deskColors.surfaceCard,
-        border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 3.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(
-                        color = if (isPomodoroRunning || isMinimalFocusMode) {
-                            deskColors.primaryAccent
-                        } else {
-                            deskColors.secondaryAccent
-                        },
-                        shape = CircleShape
-                    )
+        // Layer 6: 网易云扫码登录弹窗
+        if (uiState.neteaseState.isQrDialogOpen) {
+            NeteaseQrLoginDialog(
+                qrLoginState = uiState.neteaseState.qrLoginState,
+                onDismiss = actions.onDismissNeteaseQrLogin,
+                onStopPolling = actions.onStopNeteaseQrPolling,
+                onRefreshQr = actions.onRefreshNeteaseQrLogin
             )
-
-            val label = when {
-                isMinimalFocusMode && activeTaskTitle != null -> "极简专注 · $activeTaskTitle"
-                isMinimalFocusMode -> "极简专注中 · 轻点空白恢复桌面"
-                activeTaskTitle != null -> "正在专注 · $activeTaskTitle"
-                else -> "自由专注 · 轻点空白进入极简模式"
-            }
-
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = deskColors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-
-            if (activeTaskTitle != null && !isMinimalFocusMode) {
-                Surface(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClearActiveTask),
-                    shape = CircleShape,
-                    color = deskColors.trackInactive.copy(alpha = 0.7f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "取消绑定当前专注任务",
-                            tint = deskColors.textSecondary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-            }
         }
     }
 }
