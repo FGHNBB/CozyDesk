@@ -1,0 +1,6 @@
+<resources>
+    <color name="cozy_window_bg">#F3E9DC</color>
+    <color name="cozy_launcher_bg">#3D2E24</color>
+    <color name="cozy_launcher_accent">#E5A967</color>
+    <color name="cozy_launcher_warm">#F2E8DC</color>
+</resources>
