@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.DeskCardType
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +42,15 @@ class UserPreferencesRepository(
         val ENABLE_SOUND_ALERT = booleanPreferencesKey("enable_sound_alert")
         val ENABLE_VIBRATION = booleanPreferencesKey("enable_vibration")
         val ACTIVE_FOCUS_TASK_ID = longPreferencesKey("active_focus_task_id")
+
+        // Phase 3: 侧边导航栏/音乐抽屉折叠、音量、白噪音混音与 SAF 授权目录
+        val IS_NAV_RAIL_COLLAPSED = booleanPreferencesKey("is_nav_rail_collapsed")
+        val IS_MUSIC_DRAWER_OPEN = booleanPreferencesKey("is_music_drawer_open")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val WHITE_NOISE_MASTER_VOLUME = floatPreferencesKey("white_noise_master_volume")
+        val ENABLED_WHITE_NOISES = stringSetPreferencesKey("enabled_white_noises")
+        val WHITE_NOISE_VOLUMES = stringSetPreferencesKey("white_noise_volumes")
+        val AUTHORIZED_MUSIC_FOLDERS = stringSetPreferencesKey("authorized_music_folders")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -61,6 +72,7 @@ class UserPreferencesRepository(
                 .toSet()
 
             val activeTaskId = prefs[Keys.ACTIVE_FOCUS_TASK_ID]?.takeIf { it > 0L }
+            val whiteNoiseVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES])
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
@@ -72,7 +84,14 @@ class UserPreferencesRepository(
                 longBreakMinutes = (prefs[Keys.LONG_BREAK_MINUTES] ?: 15).coerceIn(5, 60),
                 enableSoundAlert = prefs[Keys.ENABLE_SOUND_ALERT] ?: true,
                 enableVibration = prefs[Keys.ENABLE_VIBRATION] ?: true,
-                activeFocusTaskId = activeTaskId
+                activeFocusTaskId = activeTaskId,
+                isNavRailCollapsed = prefs[Keys.IS_NAV_RAIL_COLLAPSED] ?: false,
+                isMusicDrawerOpen = prefs[Keys.IS_MUSIC_DRAWER_OPEN] ?: true,
+                musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.8f).coerceIn(0f, 1f),
+                whiteNoiseMasterVolume = (prefs[Keys.WHITE_NOISE_MASTER_VOLUME] ?: 0.7f).coerceIn(0f, 1f),
+                enabledWhiteNoises = prefs[Keys.ENABLED_WHITE_NOISES] ?: emptySet(),
+                whiteNoiseVolumes = whiteNoiseVolumes,
+                authorizedMusicFolders = prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet()
             )
         }
 
@@ -136,5 +155,89 @@ class UserPreferencesRepository(
                 prefs[Keys.ACTIVE_FOCUS_TASK_ID] = taskId
             }
         }
+    }
+
+    suspend fun setNavRailCollapsed(collapsed: Boolean) {
+        dataStore.edit { it[Keys.IS_NAV_RAIL_COLLAPSED] = collapsed }
+    }
+
+    suspend fun setMusicDrawerOpen(open: Boolean) {
+        dataStore.edit { it[Keys.IS_MUSIC_DRAWER_OPEN] = open }
+    }
+
+    suspend fun setMusicVolume(volume: Float) {
+        dataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWhiteNoiseMasterVolume(volume: Float) {
+        dataStore.edit { it[Keys.WHITE_NOISE_MASTER_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWhiteNoiseTrackState(id: String, enabled: Boolean, volume: Float) {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return
+        val clampedVolume = volume.coerceIn(0f, 1f)
+        dataStore.edit { prefs ->
+            val currentEnabled = (prefs[Keys.ENABLED_WHITE_NOISES] ?: emptySet()).toMutableSet()
+            if (enabled) currentEnabled.add(cleanId) else currentEnabled.remove(cleanId)
+            prefs[Keys.ENABLED_WHITE_NOISES] = currentEnabled
+
+            val currentVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES]).toMutableMap()
+            currentVolumes[cleanId] = clampedVolume
+            prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(currentVolumes)
+        }
+    }
+
+    suspend fun turnOffAllWhiteNoises() {
+        dataStore.edit { prefs ->
+            prefs[Keys.ENABLED_WHITE_NOISES] = emptySet()
+        }
+    }
+
+    suspend fun addAuthorizedMusicFolder(folder: AuthorizedMusicFolder) {
+        if (folder.uri.isBlank()) return
+        dataStore.edit { prefs ->
+            val updated = (prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet())
+                .filterNot { raw ->
+                    raw == folder.uri || AuthorizedMusicFolder.decode(raw).uri == folder.uri
+                }
+                .toMutableSet()
+            updated.add(folder.encode())
+            prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] = updated
+        }
+    }
+
+    suspend fun removeAuthorizedMusicFolder(folderUri: String) {
+        if (folderUri.isBlank()) return
+        dataStore.edit { prefs ->
+            val updated = (prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] ?: emptySet())
+                .filterNot { raw ->
+                    raw == folderUri || AuthorizedMusicFolder.decode(raw).uri == folderUri
+                }
+                .toSet()
+            prefs[Keys.AUTHORIZED_MUSIC_FOLDERS] = updated
+        }
+    }
+
+    private fun parseWhiteNoiseVolumes(entries: Set<String>?): Map<String, Float> {
+        if (entries.isNullOrEmpty()) return emptyMap()
+        return buildMap {
+            for (entry in entries) {
+                val sepIndex = entry.indexOf('=')
+                if (sepIndex <= 0 || sepIndex == entry.lastIndex) continue
+                val id = entry.substring(0, sepIndex).trim()
+                val volume = entry.substring(sepIndex + 1).toFloatOrNull()?.coerceIn(0f, 1f)
+                    ?: continue
+                if (id.isNotEmpty()) {
+                    put(id, volume)
+                }
+            }
+        }
+    }
+
+    private fun encodeWhiteNoiseVolumes(volumes: Map<String, Float>): Set<String> {
+        return volumes.entries.map { (id, volume) ->
+            "$id=${volume.coerceIn(0f, 1f)}"
+        }.toSet()
     }
 }

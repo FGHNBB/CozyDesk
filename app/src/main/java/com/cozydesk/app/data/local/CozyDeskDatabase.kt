@@ -4,31 +4,59 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cozydesk.app.data.local.dao.FocusSessionDao
+import com.cozydesk.app.data.local.dao.LocalTrackDao
 import com.cozydesk.app.data.local.dao.TaskDao
 import com.cozydesk.app.data.local.entity.FocusSessionEntity
+import com.cozydesk.app.data.local.entity.LocalTrackEntity
 import com.cozydesk.app.data.local.entity.TaskEntity
 
 /**
  * CozyDesk 本地离线数据库（Room + KSP）。
- * 包含学习任务表 (`tasks`) 与专注历史记录表 (`focus_sessions`)。
+ * 包含学习任务表 (`tasks`)、专注历史记录表 (`focus_sessions`) 与本地曲库表 (`local_tracks`)。
  */
 @Database(
     entities = [
         TaskEntity::class,
-        FocusSessionEntity::class
+        FocusSessionEntity::class,
+        LocalTrackEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class CozyDeskDatabase : RoomDatabase() {
 
     abstract fun taskDao(): TaskDao
     abstract fun focusSessionDao(): FocusSessionDao
+    abstract fun localTrackDao(): LocalTrackDao
 
     companion object {
         private const val DATABASE_NAME = "cozydesk.db"
+
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `local_tracks` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `uri` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `folderUri` TEXT NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `artworkPath` TEXT,
+                        `addedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_tracks_uri` ON `local_tracks` (`uri`)"
+                )
+            }
+        }
 
         fun create(context: Context): CozyDeskDatabase {
             return Room.databaseBuilder(
@@ -36,6 +64,7 @@ abstract class CozyDeskDatabase : RoomDatabase() {
                 CozyDeskDatabase::class.java,
                 DATABASE_NAME
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(FirstInstallSeedCallback())
                 .build()
         }
