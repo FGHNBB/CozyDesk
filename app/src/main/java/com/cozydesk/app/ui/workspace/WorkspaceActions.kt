@@ -1,0 +1,73 @@
+package com.cozydesk.app.ui.workspace
+
+import androidx.compose.runtime.Immutable
+import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.MusicSourceType
+import com.cozydesk.app.domain.model.PomodoroMode
+import com.cozydesk.app.domain.model.StudyTask
+import com.cozydesk.app.domain.model.WhiteNoiseId
+import com.cozydesk.app.domain.model.WorkspaceDestination
+
+/**
+ * 工作台 UI 回调聚合体，避免 WorkspaceScreen 与 MainActivity 传递数十个散落 lambda。
+ */
+@Immutable
+data class WorkspaceActions(
+    // === 导航与布局 ===
+    val onSelectDestination: (WorkspaceDestination) -> Unit,
+    val onToggleNavRail: () -> Unit,
+    val onToggleMusicDrawer: () -> Unit,
+    val onToggleQuickPlanner: () -> Unit,
+    val onEnterPureFullscreen: () -> Unit,
+    val onExitPureFullscreen: () -> Unit,
+
+    // === 主题、屏幕与提示 ===
+    val onToggleTheme: () -> Unit,
+    val onToggleKeepScreenOn: () -> Unit,
+    val onDismissNotice: () -> Unit,
+
+    // === 番茄钟与正计时（Phase 2 完整保留）===
+    val onSelectPomodoroMode: (PomodoroMode) -> Unit,
+    val onTogglePomodoroStartPause: () -> Unit,
+    val onResetPomodoro: () -> Unit,
+    val onSkipPomodoroPhase: () -> Unit,
+    val onFinishStopwatchAndRecord: () -> Unit,
+    val onSetQuickTimerDuration: (minutes: Int, saveAsDefault: Boolean) -> Unit,
+
+    // === 待办计划（Phase 2 完整保留）===
+    val onAddTask: (title: String, subjectTag: String?, estimatedPomodoros: Int) -> Unit,
+    val onUpdateTask: (StudyTask) -> Unit,
+    val onToggleTaskCompleted: (StudyTask) -> Unit,
+    val onDeleteTask: (Long) -> Unit,
+    val onClearCompletedTasks: () -> Unit,
+    val onSelectActiveTask: (Long?) -> Unit,
+    val onFocusTaskAndOpenSpace: (Long) -> Unit,
+
+    // === 工作台设置（Phase 2 保留 + Phase 3 本地音乐目录）===
+    val onUpdateFocusMinutes: (Int) -> Unit,
+    val onUpdateShortBreakMinutes: (Int) -> Unit,
+    val onUpdateLongBreakMinutes: (Int) -> Unit,
+    val onSetEnableSoundAlert: (Boolean) -> Unit,
+    val onSetEnableVibration: (Boolean) -> Unit,
+    val onRescanFolders: () -> Unit,
+    val onRemoveFolder: (String) -> Unit,
+
+    // === 专注音乐台（Phase 3 本地 SAF 播放控制）===
+    val onSelectMusicSource: (MusicSourceType) -> Unit,
+    val onImportMusicFolder: () -> Unit,
+    val onImportSingleMusicFiles: () -> Unit,
+    val onSelectFolderFilter: (String?) -> Unit,
+    val onPlayTrack: (AudioTrack) -> Unit,
+    val onToggleMusicPlayPause: () -> Unit,
+    val onSeekMusic: (Long) -> Unit,
+    val onSkipMusicNext: () -> Unit,
+    val onSkipMusicPrevious: () -> Unit,
+    val onCycleRepeatMode: () -> Unit,
+    val onMusicVolumeChange: (Float) -> Unit,
+
+    // === 自然白噪音混音器（Phase 3 6 路独立混音）===
+    val onToggleWhiteNoise: (WhiteNoiseId) -> Unit,
+    val onWhiteNoiseVolumeChange: (WhiteNoiseId, Float) -> Unit,
+    val onWhiteNoiseMasterVolumeChange: (Float) -> Unit,
+    val onTurnOffAllWhiteNoise: () -> Unit
+)

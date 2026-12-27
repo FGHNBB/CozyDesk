@@ -1,27 +1,27 @@
 package com.cozydesk.app.ui.workspace
 
-import com.cozydesk.app.domain.model.CardUiState
-import com.cozydesk.app.domain.model.DeskCardType
-import com.cozydesk.app.domain.model.MusicPlayerPreviewState
+import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
-import com.cozydesk.app.domain.model.WhiteNoiseChannelPreview
+import com.cozydesk.app.domain.model.WhiteNoiseState
+import com.cozydesk.app.domain.model.WorkspaceDestination
 
 /**
- * 沉浸式书桌主界面单一可信状态树 (UDF)。
+ * Phase 3 沉浸式书桌主界面单一可信状态树 (UDF)。
  */
 data class WorkspaceUiState(
     val preferences: UserPreferences = UserPreferences(),
-    val isMinimalFocusMode: Boolean = false,
+    val destination: WorkspaceDestination = WorkspaceDestination.FOCUS_SPACE,
+    val isPureFullscreen: Boolean = false,
+    val isQuickPlannerOverlayOpen: Boolean = false,
     val pomodoro: PomodoroTimerState = PomodoroTimerState(),
     val todayStats: TodayFocusStats = TodayFocusStats(),
     val tasks: List<StudyTask> = emptyList(),
-    val musicPlayer: MusicPlayerPreviewState = MusicPlayerPreviewState(),
-    val whiteNoiseChannels: List<WhiteNoiseChannelPreview> = emptyList(),
-    val selectedNoiseChannelId: String = "rain",
+    val musicState: MusicPlayerState = MusicPlayerState(),
+    val whiteNoiseState: WhiteNoiseState = WhiteNoiseState(),
     val bannerMessage: String? = null
 ) {
     val themeMode: ThemeMode
@@ -30,11 +30,11 @@ data class WorkspaceUiState(
     val isKeepScreenOn: Boolean
         get() = preferences.keepScreenOn
 
-    val cardStates: Map<DeskCardType, CardUiState>
-        get() = preferences.toCardStates()
+    val isNavRailCollapsed: Boolean
+        get() = preferences.isNavRailCollapsed
 
-    fun cardState(type: DeskCardType): CardUiState =
-        cardStates[type] ?: CardUiState(isVisible = true, isExpanded = true)
+    val isMusicDrawerOpen: Boolean
+        get() = preferences.isMusicDrawerOpen
 
     val activeTasks: List<StudyTask>
         get() = tasks.filter { !it.isCompleted }
@@ -46,12 +46,5 @@ data class WorkspaceUiState(
         get() = tasks.firstOrNull { it.id == preferences.activeFocusTaskId && !it.isCompleted }
 
     val activeWhiteNoiseSummary: String
-        get() {
-            val active = whiteNoiseChannels.filter { it.isActive }
-            return when {
-                active.isEmpty() -> "已静音"
-                active.size <= 2 -> active.joinToString(" · ") { it.name }
-                else -> "${active[0].name} 等 ${active.size} 路"
-            }
-        }
+        get() = whiteNoiseState.summary
 }
