@@ -94,6 +94,25 @@ sealed interface NeteaseResult<out T> {
 }
 
 /**
+ * 网易云单行同步歌词（支持可选中文译文）。
+ */
+data class LyricLine(
+    val timestampMs: Long,
+    val text: String,
+    val translation: String? = null
+)
+
+/**
+ * 网易云歌曲完整歌词解析结果。
+ */
+data class SongLyrics(
+    val songId: Long,
+    val lines: List<LyricLine> = emptyList(),
+    val hasTranslation: Boolean = false,
+    val isInstrumental: Boolean = false
+)
+
+/**
  * 网易云模块在工作台状态树中的统一 UI 状态。
  */
 data class NeteaseUiState(

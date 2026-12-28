@@ -11,12 +11,13 @@ import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseStreamInfo
 import com.cozydesk.app.domain.model.QrPollResult
+import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.TrackSource
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 网易云音乐仓库：封装直连数据源、账号/Cookie 持久化与 10 分钟音频直链 TTL 缓存。
+ * 网易云音乐仓库：封装直连数据源、账号/Cookie 持久化、10 分钟音频直链 TTL 缓存与歌词内存缓存。
  * 同时实现 [TrackStreamResolver] 供 Media3 播放引擎按需解析网易云可播直链。
  */
 class NeteaseRepository(
@@ -31,6 +32,7 @@ class NeteaseRepository(
     )
 
     private val streamCache = ConcurrentHashMap<Long, CachedStream>()
+    private val lyricsCache = ConcurrentHashMap<Long, SongLyrics>()
 
     override suspend fun resolvePlayableStream(track: AudioTrack): StreamResolutionResult {
         if (track.source == TrackSource.LOCAL) {
@@ -164,6 +166,22 @@ class NeteaseRepository(
 
     suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>> =
         dataSource.getPlaylistTracks(playlistId)
+
+    suspend fun getSongLyrics(songId: Long): NeteaseResult<SongLyrics> {
+        if (songId <= 0L) {
+            return NeteaseResult.Error("无效的网易云曲目 ID")
+        }
+        lyricsCache[songId]?.let { cached ->
+            return NeteaseResult.Success(cached)
+        }
+        return when (val result = dataSource.getSongLyrics(songId)) {
+            is NeteaseResult.Error -> result
+            is NeteaseResult.Success -> {
+                lyricsCache[songId] = result.data
+                result
+            }
+        }
+    }
 
     fun clearStreamCache() {
         streamCache.clear()

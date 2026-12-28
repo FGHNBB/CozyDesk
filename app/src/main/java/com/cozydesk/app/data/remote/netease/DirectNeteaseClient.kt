@@ -8,6 +8,7 @@ import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseStreamInfo
 import com.cozydesk.app.domain.model.QrPollResult
+import com.cozydesk.app.domain.model.SongLyrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,6 +158,27 @@ class DirectNeteaseClient(
             )
         }
     }
+
+    override suspend fun getSongLyrics(songId: Long): NeteaseResult<SongLyrics> =
+        withContext(Dispatchers.IO) {
+            if (songId <= 0L) {
+                return@withContext NeteaseResult.Error("无效的网易云曲目 ID")
+            }
+            val payload = buildJsonObject {
+                put("id", songId)
+                put("lv", -1)
+                put("tv", -1)
+                put("yv", -1)
+                put("rv", -1)
+            }
+            when (val raw = postWeapi("/weapi/song/lyric", payload)) {
+                is NeteaseResult.Error -> raw
+                is NeteaseResult.Success -> NeteaseResponseParser.parseSongLyrics(
+                    songId = songId,
+                    rawJson = raw.data.body
+                )
+            }
+        }
 
     private suspend fun postWeapi(
         path: String,

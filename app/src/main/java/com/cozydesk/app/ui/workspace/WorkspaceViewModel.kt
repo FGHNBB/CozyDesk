@@ -27,6 +27,7 @@ import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.DiagnosticsReport
 import com.cozydesk.app.domain.model.HeatmapCell
+import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseAccountState
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
@@ -35,8 +36,10 @@ import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.QrLoginState
 import com.cozydesk.app.domain.model.RecentCheckInRecord
+import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.domain.model.TrackSource
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WorkspaceDestination
@@ -93,8 +96,15 @@ class WorkspaceViewModel(
         val weeklyFocusMinutes: Int = 0
     )
 
+    private data class LyricsUiSlice(
+        val lyrics: SongLyrics? = null,
+        val isLoading: Boolean = false,
+        val errorMessage: String? = null
+    )
+
     private val transientState = MutableStateFlow(TransientUiState())
     private val neteaseUiState = MutableStateFlow(NeteaseUiState())
+    private val lyricsState = MutableStateFlow(LyricsUiSlice())
 
     private var bannerAutoDismissJob: Job? = null
     private var musicVolumePersistJob: Job? = null
@@ -103,6 +113,7 @@ class WorkspaceViewModel(
     private var qrPollingJob: Job? = null
     private var playlistLoadJob: Job? = null
     private var playlistTracksLoadJob: Job? = null
+    private var lyricsLoadJob: Job? = null
 
     private val deskDataFlow = combine(
         taskRepository.observeAllTasks(),
@@ -145,9 +156,10 @@ class WorkspaceViewModel(
 
     private val overlayAndNeteaseFlow = combine(
         neteaseUiState,
-        transientState
-    ) { neteaseState, transient ->
-        neteaseState to transient
+        transientState,
+        lyricsState
+    ) { neteaseState, transient, lyrics ->
+        Triple(neteaseState, transient, lyrics)
     }
 
     val uiState: StateFlow<WorkspaceUiState> = combine(
@@ -156,7 +168,7 @@ class WorkspaceViewModel(
         insightsDataFlow,
         audioStateFlow,
         overlayAndNeteaseFlow
-    ) { prefs, (tasks, stats, timerState), insights, (musicState, whiteNoiseState), (neteaseState, transient) ->
+    ) { prefs, (tasks, stats, timerState), insights, (musicState, whiteNoiseState), (neteaseState, transient, lyrics) ->
         WorkspaceUiState(
             preferences = prefs,
             destination = transient.destination,
@@ -168,6 +180,9 @@ class WorkspaceViewModel(
             musicState = musicState,
             whiteNoiseState = whiteNoiseState,
             neteaseState = neteaseState,
+            currentLyrics = lyrics.lyrics,
+            isLoadingLyrics = lyrics.isLoading,
+            lyricsErrorMessage = lyrics.errorMessage,
             checkInStats = insights.checkInStats,
             todayCheckIn = insights.todayCheckIn,
             allCheckIns = insights.allCheckIns,
@@ -262,6 +277,50 @@ class WorkspaceViewModel(
             pomodoroEngine.events.collect { message ->
                 showNotice(message)
             }
+        }
+
+        // 监听当前播放曲目：网易云曲目自动异步拉取歌词，切换本地或无曲目时安全清空
+        viewModelScope.launch {
+            musicPlayerController.state
+                .map { state ->
+                    val track = state.currentTrack
+                    if (track?.source == TrackSource.NETEASE) {
+                        track.neteaseId ?: track.id.takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { songId ->
+                    lyricsLoadJob?.cancel()
+                    if (songId == null) {
+                        lyricsState.value = LyricsUiSlice()
+                        return@collect
+                    }
+                    lyricsState.value = LyricsUiSlice(
+                        lyrics = null,
+                        isLoading = true,
+                        errorMessage = null
+                    )
+                    lyricsLoadJob = viewModelScope.launch {
+                        when (val result = neteaseRepository.getSongLyrics(songId)) {
+                            is NeteaseResult.Success -> {
+                                lyricsState.value = LyricsUiSlice(
+                                    lyrics = result.data,
+                                    isLoading = false,
+                                    errorMessage = null
+                                )
+                            }
+                            is NeteaseResult.Error -> {
+                                lyricsState.value = LyricsUiSlice(
+                                    lyrics = null,
+                                    isLoading = false,
+                                    errorMessage = result.message
+                                )
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -1079,6 +1138,13 @@ class WorkspaceViewModel(
         }
     }
 
+    fun updateLyricStyle(config: LyricStyleConfig) {
+        val safe = config.sanitized()
+        viewModelScope.launch {
+            preferencesRepository.setLyricStyle(safe)
+        }
+    }
+
     // === 签到打卡、本地 JSON 备份与脱敏诊断（Phase 6）===
 
     fun showBannerMessage(message: String) {
@@ -1190,6 +1256,7 @@ class WorkspaceViewModel(
         stopNeteaseQrPolling()
         playlistLoadJob?.cancel()
         playlistTracksLoadJob?.cancel()
+        lyricsLoadJob?.cancel()
     }
 
     private fun showImportNotice(result: MusicImportResult, isRescan: Boolean) {
