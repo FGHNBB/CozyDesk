@@ -660,6 +660,8 @@ private fun NeteaseDirectSettingsSection(
     }
     var cookieExpanded by remember { mutableStateOf(false) }
     var cookieInput by remember { mutableStateOf("") }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+    var logoutDialogIsPublicUidOnly by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -741,7 +743,10 @@ private fun NeteaseDirectSettingsSection(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
-                            onClick = onLogoutNetease,
+                            onClick = {
+                                logoutDialogIsPublicUidOnly = false
+                                showLogoutConfirmDialog = true
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = deskColors.surfaceCard,
                             border = BorderStroke(1.dp, deskColors.cardBorder)
@@ -791,7 +796,10 @@ private fun NeteaseDirectSettingsSection(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Surface(
-                            onClick = onLogoutNetease,
+                            onClick = {
+                                logoutDialogIsPublicUidOnly = true
+                                showLogoutConfirmDialog = true
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = deskColors.surfaceCard,
                             border = BorderStroke(1.dp, deskColors.cardBorder)
@@ -1087,6 +1095,21 @@ private fun NeteaseDirectSettingsSection(
                 }
             }
         }
+    }
+
+    if (showLogoutConfirmDialog) {
+        NeteaseLogoutConfirmDialog(
+            accountNickname = account.nickname,
+            accountUid = account.uid,
+            isPublicUidOnly = logoutDialogIsPublicUidOnly,
+            onConfirmLogout = {
+                showLogoutConfirmDialog = false
+                onLogoutNetease()
+            },
+            onDismiss = {
+                showLogoutConfirmDialog = false
+            }
+        )
     }
 }
 
