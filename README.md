@@ -11,14 +11,17 @@
 
 ---
 
-## 当前进度（v1.0.0-beta · Phase 1–6 全部完成）
+## 当前进度（v1.0.0 正式版 · Phase 1–6 全部完成）
+
+> **⚠️ v1.0.0 正式版签名变更提示**：`v1.0.0` 正式版已切换为正式发布签名证书，与此前测试版（`v1.0.0-beta` / Debug 包）签名不一致，Android 无法直接覆盖安装。升级前请先在旧版「设置 → 数据备份与恢复」导出 JSON 备份，卸载旧版后再安装 `CozyDesk-v1.0.0.apk` 并导入恢复数据（网易云账号需重新登录）。
 
 - [x] **Phase 1**：Gradle Kotlin DSL 工程初始化（`libs.versions.toml`、`minSdk = 29`、`targetSdk = 35`）、横屏 Edge-to-Edge 沉浸全屏、`CozyDeskTheme` 昼夜过渡色板（午后暖阳 / 雨夜台灯）、程序化 `CozyRoomBackground` 书房场景与径向暗角。
 - [x] **Phase 2**：DataStore Preferences 配置持久化（昼夜模式、常亮、自定义番茄时长与提醒开关）、Room + KSP 本地数据库（`tasks` & `focus_sessions`）、基于 `SystemClock.elapsedRealtime()` 的防漂移番茄钟与正计时引擎、`PomodoroForegroundService` 低打扰后台保活通知、以及学习任务与番茄钟双向联动统计闭环。
 - [x] **Phase 3**：平板横屏 4 区沉浸式书房界面重构（可折叠左侧导航栏 + 3 胶囊悬浮顶栏 + 桌面锚定番茄钟 & 纯净全屏 + 右侧滑入一体化「专注音乐台」）、Media3 `MusicPlaybackService` 本地 SAF 文件夹/单曲后台播放、Room v2 `local_tracks` 无损迁移（`MIGRATION_1_2`）、以及与音乐完全隔离音频焦点的 6 路自然白噪音混音引擎（内置程序化柔和兜底音源，支持 `res/raw/noise_*.ogg` 零代码替换）。
 - [x] **Phase 4**：零自建后端的 App 端直连网易云音乐客户端（纯 JVM `weapi` AES-CBC + RSA 加密、OkHttp 直连 `music.163.com`、ZXing App 端二维码扫码登录 + 公开 UID / 手动 Cookie 回退、200 首分批歌单完整拉取、Media3 惰性按需直链解析与 10 分钟 TTL 缓存、VIP/无版权熔断自动跳过以及 Coil 封面加载）。
-- [x] **Phase 5（v1.0.0-beta）**：4 处 UI/状态缺陷修复、三档大屏/分屏响应式断点（适配 13.8 寸大屏与多窗分屏）、ColorOS 纯白噪音独立前台保活与来电打断自动恢复、网易云 403 首次静默重解析单次重试、Android Keystore AES-GCM Cookie 加密与 Phase 4 明文自动无感迁移 + 备份排除规则、Coil 内存/50MB 磁盘缓存上限与废弃封面清理、4 套内置书房场景 + SAF 持久化自定义壁纸（0%–40% 暗角与明暗面板切换）、克制微动效（尊重系统「移除动画」与「省电静态背景」开关）、只读素材状态卡、R8 发布混淆压缩以及 33 项纯 JVM 单元测试与 Lint/Debug/Release 全量验证。
-- [x] **Phase 6**：新增「工作台总览（Dashboard）」与「签到打卡（Check-In + 365 天活跃热力图）」（保持零干扰默认入口为「专注空间」）、Room v3 无损迁移（`MIGRATION_2_3` + `daily_check_ins`）、本地脱敏 JSON 备份导出与合并/覆盖原子恢复（严格排除网易云 Cookie、账号与壁纸路径）、脱敏诊断复制与一键预填 GitHub Bug Issue、以及 GitHub Actions `PR Check` + AI Issue 自动修复工程闭环。
+- [x] **Phase 5（Beta 加固）**：4 处 UI/状态缺陷修复、三档大屏/分屏响应式断点（适配 13.8 寸大屏与多窗分屏）、ColorOS 纯白噪音独立前台保活与来电打断自动恢复、网易云 403 首次静默重解析单次重试、Android Keystore AES-GCM Cookie 加密与 Phase 4 明文自动无感迁移 + 备份排除规则、Coil 内存/50MB 磁盘缓存上限与废弃封面清理、4 套内置书房场景 + SAF 持久化自定义壁纸（0%–40% 暗角与明暗面板切换）、克制微动效（尊重系统「移除动画」与「省电静态背景」开关）、只读素材状态卡、R8 发布混淆压缩以及纯 JVM 单元测试与 Lint/Debug/Release 全量验证。
+- [x] **Phase 6**：新增「工作台总览（Dashboard）」与「签到打卡（Check-In + 365 天活跃热力图）」、Room v3 无损迁移（`MIGRATION_2_3` + `daily_check_ins`）、本地脱敏 JSON 备份导出与合并/覆盖原子恢复（严格排除网易云 Cookie、账号与壁纸路径）、脱敏诊断复制与一键预填 GitHub Bug Issue、以及 GitHub Actions `PR Check` + AI Issue 自动修复工程闭环。
+- [x] **v1.0.0 正式版打磨**：修复自定义壁纸导入异常、新增网易云退出复选框确认对话框、专注空间番茄钟升级为置顶居中胶囊横幅、纯净全屏新增网易云同步双语歌词与可持久化样式面板、默认启动进入工作台总览并优化导航顺序、新增本地音乐单曲删除与孤儿封面清理、收紧签到日历间距并统一场景下拉菜单圆角与暖色毛玻璃质感。
 
 ---
 
