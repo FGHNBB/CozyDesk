@@ -1,0 +1,148 @@
+#AOCI-CODE-VOLUME: 1
+
+===/<repository>/===
+.gitattributes[FV4T]: F:声明全仓库文本按 LF 检出，保证跨平台字节一致 | R:- | A:覆盖所有文本文件 eol=lf，二进制由 Git 自动识别不改写 | S:AOCI 基线比对原始字节，缺此文件 Windows 检出会整树 stale
+.gitignore[FV4T]: F:忽略构建产物、本机签名配置与 AOCI 本机宿主集成文件 | R:- | A:忽略 /build、/app/build、local.properties、keystore* 与 .mcp.json；索引资产必须保持可见 | S:.mcp.json 为机器绑定文件不入库；aoci.txt 等资产被忽略会被 scan 静默跳过
+AGENTS.md[SG6S]: F:面向模型的 AOCI 仓库认知接入与维护规则区块 | R:- | A:aoci:begin 与 aoci:end 之间为托管区块，说明 aoci_rules/overview/maintain/update_entry 的用法与收尾时机 | S:区块由 aoci init 写入并被工具校验，手工改写语义不会进入索引
+LICENSE[SG4S]: F:MIT + No Capture License (MITNC-1.1) 源码可见许可全文 | R:- | A:非 OSI 开源；授予使用/修改/分发权利但排除抓取、训练与评测用途，须保留版权声明、SPDX 与 CMI | S:-
+README.md[SG7S]: F:CozyDesk 项目总览：五阶段进度、架构分层、素材替换规格、AOCI 索引说明与构建命令 | R:- | A:说明 Phase 1–5 功能、res/drawable-nodpi 与 res/raw 的零代码素材替换路径、Gradle 验证与 APK 输出；顶部标注 AOCI 为仓库认知索引，引导其他 AI 先读 AGENTS.md/aoci.txt 并用 aoci_rules、aoci_overview | S:素材文件名是运行期按名查找的约定：bg_room_*.webp 与 noise_*.ogg 缺失时自动降级为程序化绘制/合成；README 属受管文件，改动后须 aoci_maintain
+build.gradle.kts[FV5T]: F:根 Gradle 构建脚本：声明各插件版本但不启用 | R:code:gradle/libs.versions.toml, code:app/build.gradle.kts | A:plugins 块用 alias(...) apply false 声明 android/kotlin/compose/ksp/serialization 五个插件；hilt 仅注释保留 | S:根脚本不启用任何插件，版本统一由 libs.versions.toml 管理
+gradle.properties[FV5T]: F:Gradle 全局属性：JVM 内存、并行与缓存、AndroidX 与 Lint 版本 | R:code:gradle/wrapper/gradle-wrapper.properties | A:jvmargs -Xmx2048m UTF-8；parallel 与 caching 开启；useAndroidX=true；nonTransitiveRClass=true；lint.version=8.13.0 支持 android-37.2 平台目录 | S:nonTransitiveRClass=true 使 R 类不传递，跨模块引用资源须写全包名；JVM 内存上限影响大依赖构建
+gradlew[FV5M]: F:POSIX 启动脚本：定位 JAVA_HOME 或 PATH 中的 java 并执行 Gradle Wrapper | R:code:gradle/wrapper/gradle-wrapper.properties | A:处理 Cygwin/MSYS 路径转换、文件描述符上限与 JAVA_HOME 校验；最终以 -jar gradle-wrapper.jar 启动 | S:须保持 LF 与可执行位（gitattributes eol=lf）；依赖同目录 wrapper jar 与 properties，缺一不可
+gradlew.bat[FV5T]: F:Windows 启动脚本：查找 java.exe 并执行 Gradle Wrapper | R:code:gradle/wrapper/gradle-wrapper.properties | A:优先 JAVA_HOME，未设置则回退 PATH 中的 java.exe；失败经 %COMSPEC% /c exit 1 返回非零 | S:与 gradlew 共用 wrapper jar；退出码经 cmd 包装传递
+settings.gradle.kts[FV6T]: F:Gradle 设置：插件与依赖仓库策略、根项目名与子模块 | R:code:build.gradle.kts, code:app/build.gradle.kts | A:pluginManagement 限定 google 组正则并加 mavenCentral/gradlePluginPortal；dependencyResolutionManagement 用 FAIL_ON_PROJECT_REPOS；rootProject.name=CozyDesk，include(":app") | S:FAIL_ON_PROJECT_REPOS 禁止子模块自建仓库；google 仓库按组正则过滤，新增非 androidx/com.google 的 Google 依赖会解析失败
+
+===/<repository>/app/===
+build.gradle.kts[FV7S]: F:app 模块 Android 构建配置：SDK 版本、签名、R8 与依赖声明 | R:- | A:applicationId com.cozydesk.app，compileSdk/targetSdk 35，minSdk 29，versionName 1.0.0-beta；release 开启 minify 与 shrinkResources | S:keystore.properties 在仓库根且被忽略，缺失时 release 产出 unsigned APK 而非报错
+proguard-rules.pro[FV6T]: F:Release R8/ProGuard 保留规则 | R:- | A:保留 Kotlinx Serialization 序列化器、Room 实体/DAO、OkHttp、Media3、Coil、ZXing 与三个前台服务类 | S:序列化与反射按类名查找，删改对应 -keep 只会在 release 包暴露崩溃
+
+===/<repository>/app/src/main/===
+AndroidManifest.xml[FG8T]: F:应用清单：权限、单 Activity 横屏入口与三个前台服务声明 | R:- | A:MainActivity 为 sensorLandscape + singleTop + resizeableActivity；PomodoroForegroundService 为 specialUse 且非导出；MusicPlaybackService 导出并带 MediaSessionService intent-filter；WhiteNoiseForegroundService 为 mediaPlayback | S:MusicPlaybackService 必须 exported=true 才能让 MediaController 与系统媒体按键绑定；specialUse 服务需配套 PROPERTY_SPECIAL_USE_FGS_SUBTYPE
+
+===/<repository>/app/src/main/java/com/cozydesk/app/===
+CozyDeskApp.kt[EG7T]: F:Application 入口，创建 AppContainer 并配置 Coil 缓存上限 | R:code:app/src/main/java/com/cozydesk/app/core/di/AppContainer.kt | A:启动时在 IO 协程异步迁移明文 Cookie 与清理孤儿封面缓存；Coil 内存 20%、磁盘 50MB 上限 | S:container 为 lateinit，其他组件必须在 Application.onCreate 之后访问
+MainActivity.kt[EU8M]: F:唯一 Activity：横屏沉浸全屏、通知权限降级、SAF 选目录/单曲/壁纸并装配 WorkspaceActions | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceViewModel.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt | A:edge-to-edge 并隐藏系统栏，窗口焦点回来重新进入沉浸；首次启动番茄钟前请求 POST_NOTIFICATIONS，拒绝仍可在应用内计时；经 ActivityResultContracts 打开 SAF | S:通知权限只询问一次（rememberSaveable 标记），拒绝后不再弹窗；所有 SAF launcher 都以 runCatching 包裹
+
+===/<repository>/app/src/main/java/com/cozydesk/app/core/audio/===
+MusicPlaybackService.kt[RU8S]: F:Media3 MediaSessionService 后台播放服务，托管独立 ExoPlayer 与媒体会话 | R:code:app/src/main/java/com/cozydesk/app/core/audio/MusicPlayerController.kt | A:USAGE_MEDIA 且 handleAudioFocus=true，15s 连接/读取超时，HTTPS 附带桌面 UA 与网易云 Referer，开启跨协议重定向；onTaskRemoved 无播放时 stopSelf | S:音频焦点由本服务独占申请，白噪音轨道刻意不申请焦点；Referer 与跨协议重定向是网易云直链必需，删掉会 403
+MusicPlayerController.kt[AU9L]: F:双源（本地 SAF / 网易云）音乐播放控制器，经 MediaController 驱动队列与状态流 | R:code:app/src/main/java/com/cozydesk/app/core/audio/MusicPlaybackService.kt, code:app/src/main/java/com/cozydesk/app/core/audio/PlaybackSkipGuard.kt, code:app/src/main/java/com/cozydesk/app/core/audio/NeteaseStreamRetryPolicy.kt, code:app/src/main/java/com/cozydesk/app/domain/contract/TrackStreamResolver.kt | A:暴露 state/events/invalidTrackUris 三条流；切歌时按需解析网易云直链并预取下一首；500ms 轮询进度；连续跳过上限 10 首触发熔断提示 | S:浏览歌单与切换音源不得中断正在播放的流；网易云只在真正播放时懒解析 URL；403 先经 NeteaseStreamRetryPolicy 静默重解析一次，再失败才交 PlaybackSkipGuard
+NeteaseStreamRetryPolicy.kt[DR7T]: F:网易云直链失效的首次静默重解析单次重试策略（纯 JVM，线程安全） | R:- | A:可恢复 HTTP 状态 403/404/410/416；每曲最多重试 1 次，成功播放后 clear 或 reset 归还额度 | S:重试计数按 trackKey 记录且加锁；超额度返回 false 交由 PlaybackSkipGuard 跳过
+PlaybackSkipGuard.kt[DR8S]: F:连续跳过熔断护栏与播放队列索引计算（纯 Kotlin，可 JVM 测试） | R:- | A:单次失败突发最多 min(歌单长度, 10) 次尝试，同 trackKey 不重复访问；nextIndex/previousIndex 按 LIST_LOOP/SINGLE_LOOP/SHUFFLE 计算 | S:同一失败突发内重复 trackKey 直接返回 false 防死循环；成功播放后必须 reset，否则后续跳过会被误熔断
+ProceduralNoisePlayer.kt[KH7L]: F:6 路程序化环境白噪音合成器（AudioTrack 流式，22050Hz 单声道 16-bit） | R:code:app/src/main/java/com/cozydesk/app/core/audio/WhiteNoiseMixerEngine.kt | A:每个 WhiteNoiseId 对应独立生成器（雨/壁炉/风/铅笔/虫鸣/咖啡馆）；逐采样增益斜坡防爆音；不申请音频焦点 | S:增益按 GAIN_SMOOTH_ALPHA 平滑斜坡，直接改 targetVolume 不会立即跳变；AudioTrack 在 IO 协程写入，stop 后需 flush 再重建
+WhiteNoiseForegroundService.kt[RR7M]: F:纯白噪音独立前台保活服务，仅在开白噪音且无音乐、无番茄钟时挂载 | R:code:app/src/main/java/com/cozydesk/app/core/audio/WhiteNoiseMixerEngine.kt | A:低打扰 mediaPlayback 通知加最长 3 小时 WakeLock；通知带一键关闭 Action；白噪音全关或音乐/番茄接管后自动退场 | S:前台类型为 mediaPlayback 且 exported=false；ACTION_TURN_OFF_ALL 会同时写回偏好关闭全部通道，不只停服务
+WhiteNoiseMixerEngine.kt[RH8L]: F:6 路白噪音多轨混音引擎：res/raw 优先用 ExoPlayer，缺失降级程序化合成，绝不申请音频焦点 | R:code:app/src/main/java/com/cozydesk/app/core/audio/ProceduralNoisePlayer.kt, code:app/src/main/java/com/cozydesk/app/core/audio/WhiteNoiseForegroundService.kt | A:实际音量=单路音量×总音量；单路 ≤0.005 自动关闭；来电/闹钟暂停、导航 Ducking 至 25% 后自动恢复；耳机拔出全部关闭 | S:ExoPlayer 通道显式 handleAudioFocus=false 且所有操作调度到主线程；res/raw/{rawResName} 存在与否决定通道实现，改文件名即换实现
+
+===/<repository>/app/src/main/java/com/cozydesk/app/core/di/===
+AppContainer.kt[CG8S]: F:手动依赖注入容器，懒加载数据库、仓库、计时与双音频引擎单例 | R:code:app/src/main/java/com/cozydesk/app/core/audio/WhiteNoiseMixerEngine.kt, code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroTimerEngine.kt | A:全部 lazy 单例；whiteNoiseMixerEngine 初始化时 combine 音乐播放与番茄钟状态，驱动白噪音独立前台服务挂载/退场 | S:whiteNoiseMixerEngine 的初始化带副作用（启动 combine 协程），不要另建引擎实例
+
+===/<repository>/app/src/main/java/com/cozydesk/app/core/timer/===
+PomodoroAlertHelper.kt[RU6S]: F:番茄钟结束提示：优先 res/raw 提示音，缺失时 AudioTrack 合成双音风铃，附双脉冲震动 | R:- | A:raw 名 sfx_timer_focus_end 或 sfx_timer_break_end 存在即播放，否则合成 C5→E5 或 E5→C5；合成失败降级系统通知音 | S:震动与提示音分别受 enableVibration/enableSound 控制；合成走 AudioTrack MODE_STATIC 阻塞约 0.9s，调用方须在协程中
+PomodoroForegroundService.kt[RR8M]: F:番茄钟与正计时前台保活服务：低打扰通知、暂停/重置 Action 与 3 小时 WakeLock | R:code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroTimerEngine.kt | A:通知仅在模式/时间/运行态/任务名快照变化时刷新；ACTION_RESET 重置引擎并停服务；Android 14+ 用 FOREGROUND_SERVICE_TYPE_SPECIAL_USE | S:engine 取自 Application 的 container 全局单例，服务本身不持有计时状态；START_NOT_STICKY 且 startForeground 包 runCatching
+PomodoroTimerEngine.kt[DB9L]: F:全局防漂移番茄钟与正计时状态机：elapsedRealtime 锚定、完成落库并联动任务计数 | R:code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroForegroundService.kt, code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroAlertHelper.kt, code:app/src/main/java/com/cozydesk/app/data/repository/FocusSessionRepository.kt | A:四模式 FOCUS/SHORT_BREAK/LONG_BREAK/STOPWATCH；倒计时锁定 targetEndElapsedMs；正计时手动结束才写 focus_sessions；完成时写库并累加任务番茄数 | S:计时基于 elapsedRealtime 而非墙钟，休眠唤醒按真实差值补齐；evaluateTickAtCurrentClock 供测试注入时钟；一次完成只写一条 session
+
+===/<repository>/app/src/main/java/com/cozydesk/app/data/local/===
+CookieCipher.kt[CS8T]: F:网易云 Cookie 加解密契约与 Android Keystore AES-GCM 实现 | R:- | A:密文带 enc_v1: 前缀；AES/GCM/NoPadding 256-bit，12 字节随机 IV，128-bit 认证标签；解密失败返回 null | S:密钥固定在 AndroidKeyStore 的 cozydesk_netease_cookie_aes_gcm_v1 别名下，清应用数据或换设备即无法解密，只能重新登录
+CozyDeskDatabase.kt[PD8T]: F:Room v2 数据库：tasks、focus_sessions、local_tracks 三表与 MIGRATION_1_2 | R:code:app/src/main/java/com/cozydesk/app/data/local/dao/TaskDao.kt, code:app/src/main/java/com/cozydesk/app/data/local/dao/FocusSessionDao.kt, code:app/src/main/java/com/cozydesk/app/data/local/dao/LocalTrackDao.kt, code:app/src/main/java/com/cozydesk/app/data/local/entity/LocalTrackEntity.kt | A:MIGRATION_1_2 新建 local_tracks 与唯一索引 index_local_tracks_uri；首次创建写入两条示例任务 | S:升到 version 3 必须补 Migration，禁止 destructive fallback；唯一索引名须与实体 Index 一致
+
+===/<repository>/app/src/main/java/com/cozydesk/app/data/local/dao/===
+FocusSessionDao.kt[PD6T]: F:focus_sessions 表 DAO：写入记录与按自然日起点的今日统计查询 | R:code:app/src/main/java/com/cozydesk/app/data/local/entity/FocusSessionEntity.kt | A:今日番茄数只数 mode='FOCUS' 且 completedAt≥起点的行；今日总秒数对所有 mode 求和 | S:统计过滤依赖 mode 字符串字面量 FOCUS/STOPWATCH，写入方必须用同一取值
+LocalTrackDao.kt[PD5T]: F:local_tracks 表 DAO：曲库流、按目录增删与过期条目清理 | R:code:app/src/main/java/com/cozydesk/app/data/local/entity/LocalTrackEntity.kt | A:upsert 以 uri 唯一索引做 REPLACE；deleteStaleTracksInFolder 只删不在有效 URI 集合内的行；getAllArtworkPaths 供孤儿封面清理 | S:NOT IN 列表受 SQLite 变量上限约束，调用方需按 900 分批
+TaskDao.kt[PD6T]: F:tasks 表 DAO：任务流、增删改与番茄计数自增 | R:code:app/src/main/java/com/cozydesk/app/data/local/entity/TaskEntity.kt | A:observeAllTasks 未完成在前、创建时间倒序；incrementCompletedPomodoros 为原子 UPDATE 加 1 | S:-
+
+===/<repository>/app/src/main/java/com/cozydesk/app/data/local/entity/===
+FocusSessionEntity.kt[PD5T]: F:focus_sessions 表实体：任务关联、模式、时长与完成时间 | R:code:app/src/main/java/com/cozydesk/app/data/local/dao/FocusSessionDao.kt | A:mode 取 FOCUS 或 STOPWATCH；taskId 可空；completedAt 默认当前毫秒 | S:-
+LocalTrackEntity.kt[PD5T]: F:local_tracks 表实体与 AudioTrack 领域模型的双向映射 | R:code:app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt | A:uri 建唯一索引；toDomain 与 toEntity 互转，负时长在 toEntity 时钳到 0 | S:-
+TaskEntity.kt[PD5T]: F:tasks 表实体与 StudyTask 领域模型的双向映射 | R:code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt | A:estimatedPomodoros 在 toEntity 时钳制 1..8；subjectTag 空白归一为 null | S:-
+
+===/<repository>/app/src/main/java/com/cozydesk/app/data/remote/netease/===
+DirectNeteaseClient.kt[IN8M]: F:网易云 weapi 直连 OkHttp 客户端，实现 NeteaseDataSource 全部接口 | R:code:app/src/main/java/com/cozydesk/app/data/remote/netease/NeteaseCrypto.kt, code:app/src/main/java/com/cozydesk/app/data/remote/netease/NeteaseResponseParser.kt, code:app/src/main/java/com/cozydesk/app/domain/contract/NeteaseDataSource.kt | A:直连 https://music.163.com/weapi/*；15s 超时；歌单详情后按 200 首分批 /weapi/v3/song/detail 再按原序重组；Cookie 由构造注入的 provider 提供 | S:请求必须带 csrf_token（取 __csrf Cookie）与桌面 UA/Referer/Origin；-460/-462 识别为风控；200 首是 song/detail 接口上限
+NeteaseCrypto.kt[CS8T]: F:网易云 weapi 纯 JVM 加密：双层 AES-128-CBC 加无填充 RSA | R:- | A:第一层用固定 PRESET_KEY，第二层用随机 16 位密钥，RSA 加密反转后的密钥并左补零到 256 hex | S:只用 JDK 类库以便 JVM 单测；PRESET_KEY、IV 与 RSA 模数是协议常量，不可替换
+NeteaseResponseParser.kt[IN8L]: F:网易云 weapi JSON 与 Set-Cookie 响应解析器（纯 Kotlin 可单测） | R:code:app/src/main/java/com/cozydesk/app/domain/model/NeteaseModels.kt | A:解析扫码 800/801/802/803、账号、歌单、曲目详情、直链与 Cookie；-460/-462 归为风控错误；试听时长换算毫秒 | S:803 需合并响应体 cookie 与所有 Set-Cookie 并剔除 path/domain 等属性名；Json 配置 ignoreUnknownKeys 且 lenient
+
+===/<repository>/app/src/main/java/com/cozydesk/app/data/repository/===
+CustomWallpaperManager.kt[PU5S]: F:自定义壁纸本地管理：SAF 选图降采样拷贝至 filesDir/custom_wallpapers/ | R:- | A:两遍解码（先 inJustDecodeBounds 读尺寸再 inSampleSize 降采样），最长边 2560px、JPEG 88；导入成功后删除旧壁纸 | S:只保留最新一张壁纸文件；绝对路径存偏好，文件被清后调用方需回退内置场景
+FocusSessionRepository.kt[PD6T]: F:专注记录仓库：封装 focus_sessions 并响应式输出今日统计 | R:code:app/src/main/java/com/cozydesk/app/data/local/dao/FocusSessionDao.kt | A:observeTodayStats 用本地自然日 00:00 起点，跨零点后自动切到新起点；recordSession 对 durationSeconds≤0 直接丢弃 | S:跨零点靠 delay 到次日 00:00 加 500ms 重发起点并依赖系统时区；改统计口径要同步改 DAO 查询
+LocalMusicRepository.kt[PD8L]: F:本地音乐库：SAF 目录递归扫描、元数据提取、封面压缩缓存与 Room 持久化 | R:code:app/src/main/java/com/cozydesk/app/data/local/dao/LocalTrackDao.kt, code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt, code:app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt | A:递归深度≤5，支持 mp3/flac/wav/m4a/ogg/aac；takePersistableUriPermission 持久授权；封面降采样≤256px JPEG 82 存 cacheDir/track_art；清理孤儿封面 | S:deleteStaleTracksInFolder 按 MAX_SQLITE_BIND_PARAMS=900 分批；单曲导入固定 folderUri=single_imports
+NeteaseRepository.kt[AB8S]: F:网易云仓库：封装直连数据源、Cookie 持久化与 10 分钟音频直链 TTL 缓存 | R:code:app/src/main/java/com/cozydesk/app/data/remote/netease/DirectNeteaseClient.kt, code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt, code:app/src/main/java/com/cozydesk/app/domain/contract/TrackStreamResolver.kt | A:实现 TrackStreamResolver；直链缓存按 songId，音质变化即失效，TTL 10 分钟；无 url 判无版权/VIP 并 Skip；803 才视为授权成功 | S:缓存键只有 songId 加音质，切档会重新解析；非网络错误的 Skip 一律标 isVipOrNoCopyright=true，影响跳过提示文案
+TaskRepository.kt[PD6T]: F:学习任务仓库：Room tasks 表封装与领域模型映射 | R:code:app/src/main/java/com/cozydesk/app/data/local/dao/TaskDao.kt | A:addTask 标题空白返回 -1，estimatedPomodoros 钳 1..8；toggleTaskCompleted 同步写 completedAt | S:-
+UserPreferencesRepository.kt[PC8L]: F:DataStore Preferences 用户偏好仓库，Cookie 经 CookieCipher 加密并兼容明文迁移 | R:code:app/src/main/java/com/cozydesk/app/data/local/CookieCipher.kt, code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt | A:单 DataStore 名 cozydesk_user_preferences；preferencesFlow 遇 IOException 回退空偏好；migrateLegacyPlaintextCookiesIfNeeded 启动时把明文 JSON 改写为 enc_v1 密文 | S:Cookie 明文只在迁移瞬间存在，写回失败会保留明文；authorizedMusicFolders 以三竖线分隔符编码 uri 与显示名
+
+===/<repository>/app/src/main/java/com/cozydesk/app/domain/contract/===
+NeteaseDataSource.kt[IN6T]: F:网易云直连数据源契约：扫码、账号、歌单、曲目与直链解析六个 suspend 接口 | R:code:app/src/main/java/com/cozydesk/app/data/remote/netease/DirectNeteaseClient.kt | A:全部返回 NeteaseResult 包装；resolveSongUrl 带音质档位参数 | S:-
+TrackStreamResolver.kt[DB6T]: F:曲目播放流解析契约与 Playable/Skip 结果类型 | R:code:app/src/main/java/com/cozydesk/app/data/repository/NeteaseRepository.kt | A:resolvePlayableStream 返回 Playable(uri) 或 Skip(reason, isVipOrNoCopyright)；invalidateCachedStream 默认空实现 | S:-
+
+===/<repository>/app/src/main/java/com/cozydesk/app/domain/model/===
+AudioModels.kt[DG7M]: F:音频领域模型：曲目来源、AudioTrack、授权目录、循环模式、播放器与白噪音状态 | R:code:app/src/main/java/com/cozydesk/app/data/local/entity/LocalTrackEntity.kt | A:AuthorizedMusicFolder 以三竖线分隔符编码 uri 与显示名；WhiteNoiseId 枚举携带 res/raw 资源名；WorkspaceDestination 为导航分区 | S:AuthorizedMusicFolder 分隔符为三个竖线，旧数据无分隔符时按 URI 回退解析，改编码需兼容历史值
+DeskModels.kt[DG7M]: F:工作台领域模型：主题、场景、卡片、用户偏好、番茄钟与任务统计 | R:code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt | A:DeskScene 五枚举含 4 内置加自定义壁纸，fromId 找不到时按 isNight 回退；PomodoroMode 四模式；TodayFocusStats 为今日统计 | S:DeskScene 的 id 与 drawableResName 是持久化与资源查找键，改名会让旧偏好回退到默认场景
+NeteaseModels.kt[DG6S]: F:网易云领域模型：音质档位、账号、歌单、扫码状态机与统一结果包装 | R:- | A:NeteaseQualityLevel 三档，未知值回退 HIGHER；QrLoginState 含 Idle/Loading/Ready/WaitingConfirm/Success/Expired/Error；NeteaseResult 分 Success/Error | S:Error 的 isRiskControl 与 isNetworkError 决定上层是否提示风控、以及 Skip 是否标为无版权
+
+===/<repository>/app/src/main/java/com/cozydesk/app/ui/components/===
+CozyRoomBackground.kt[AU7L]: F:底层书房场景画布：4 套内置场景程序化绘制/实景插画、自定义壁纸与 16s 环境微动效 | R:code:app/src/main/java/com/cozydesk/app/ui/components/MotionPreferences.kt | A:按 DeskScene 加载 drawable-nodpi/bg_room_*，缺失时 Canvas 绘制；自定义壁纸读 filesDir 路径并叠 0–40% 暗角；Crossfade 500ms 切场景 | S:程序化 Canvas 是插画缺失时的兜底而非占位；ambientPhase 无限动画受 LocalDeskMotionConfig 两个开关控制，省电模式必须关闭
+MotionPreferences.kt[CU6T]: F:全局动效策略：读取系统移除动画与省电静态背景开关，经 CompositionLocal 下发 | R:- | A:监听 Settings.Global.ANIMATOR_DURATION_SCALE；派生 allowMicroAnimations 与 allowAmbientBackgroundAnimations 两个开关 | S:系统关闭动画时微动效一并关闭而非只关背景；ContentObserver 在 DisposableEffect 内注册与注销
+QrCodeImage.kt[AU5S]: F:暖色调二维码展示组件：ZXing 异步编码为 ImageBitmap | R:- | A:深可可棕 #3D2E24 码点加暖象牙白 #FFFBF5 底板，容错级别 M，边距 1，最小 160px | S:避开纯黑纯白是设计硬约束，改色值需保持对比度以保证可扫
+
+===/<repository>/app/src/main/java/com/cozydesk/app/ui/theme/===
+Color.kt[CU6T]: F:CozyDesk 昼夜两套语义色值常量 | R:- | A:Day/Night 各 11 个语义色：背景兜底、卡片、描边、主次强调、文本、轨道、暗角 | S:全应用禁用纯白 #FFFFFF 与纯黑 #000000，色板内所有取值都刻意避开
+StudyDeskColors.kt[CU5T]: F:工作台语义色板数据类与昼夜两组实例、CompositionLocal | R:code:app/src/main/java/com/cozydesk/app/ui/theme/Color.kt | A:StudyDeskColors 含 isNight 标记；Day/NightStudyDeskColors 由 CozyPalette 组装；LocalStudyDeskColors 默认日间 | S:-
+Theme.kt[CU6T]: F:CozyDeskTheme 主题入口：昼夜色板 520ms 颜色过渡并同步 Material3 配色 | R:code:app/src/main/java/com/cozydesk/app/ui/theme/StudyDeskColors.kt | A:全部语义色用 animateColorAsState 过渡；提供 CozyDeskTheme.colors 只读访问；isNight 直接取目标值不插值 | S:isNight 不参与动画，切换瞬间即翻转；新增色字段必须同时加入 animate 列表，否则不随主题过渡
+Type.kt[CU5T]: F:字体排版：番茄钟大号等宽数字样式与 CozyDeskTypography 全套字号 | R:- | A:PomodoroTimerTextStyle 52sp tnum 防抖动；TabularNumberTextStyle 14sp tnum；Material3 Typography 映射 | S:倒计时样式必须保留 fontFeatureSettings=tnum，否则数字宽度变化会抖动
+
+===/<repository>/app/src/main/java/com/cozydesk/app/ui/workspace/===
+WorkspaceActions.kt[EU7T]: F:工作台 UI 回调聚合体，集中承载导航、主题、番茄钟、待办、音乐与网易云全部交互 lambda | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt, code:app/src/main/java/com/cozydesk/app/MainActivity.kt | A:单一 @Immutable data class 聚合约 60 个回调；MainActivity 组装后传入 WorkspaceScreen，再由 Screen 下发给各 panel | S:新增交互须先在 WorkspaceActions 声明并在 MainActivity 接线，缺项无法编译；字段顺序不承载语义
+WorkspaceScreen.kt[EU8L]: F:主工作台根界面：书房背景 + 三档响应式布局 + 弹窗/全屏/提示浮层编排 | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceViewModel.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceActions.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceUiState.kt | A:BoxWithConstraints 三档断点（≥1100dp 宽屏三栏、720–1099 展开音乐台时自动折叠左栏、<720dp 或高<580dp 音乐台转模态抽屉）；AnimatedContent 切换专注空间/待办计划/设置；提示胶囊 3400ms 自动消失；Layer 6 扫码弹窗 | S:断点阈值 1100/720/580dp 与抽屉宽 368/340dp 是布局契约，改动破坏大屏与分屏适配；banner 自动消失由本文件 delay 3400ms 与 ViewModel 3600ms 双重兜底
+WorkspaceUiState.kt[EU7T]: F:工作台单一可信 UI 状态树（UDF），聚合偏好、导航、番茄钟、待办、音乐、白噪音与网易云状态 | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceViewModel.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt | A:themeMode/deskScene/isKeepScreenOn/isNavRailCollapsed/isMusicDrawerOpen 派生自 preferences；activeTasks/completedTasks/activeFocusTask 由 tasks 过滤 | S:activeFocusTask 要求 id 匹配且未完成；新增字段须给默认值，否则 stateIn initialValue 与测试构造会失配
+WorkspaceViewModel.kt[AU8L]: F:工作台核心 ViewModel：合并 Room/DataStore/音频/网易云五路流为 uiState，并承接全部用户操作 | R:code:app/src/main/java/com/cozydesk/app/core/audio/MusicPlayerController.kt, code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroTimerEngine.kt, code:app/src/main/java/com/cozydesk/app/data/repository/NeteaseRepository.kt, code:app/src/main/java/com/cozydesk/app/core/audio/WhiteNoiseMixerEngine.kt | A:combine 五路 Flow 经 stateIn(WhileSubscribed 5000ms) 暴露 uiState；init 一次性恢复音量/白噪音/网易云会话并同步本地曲库与专注任务；扫码轮询 2s、成功 650ms 后收起；滑块持久化 80ms 防抖 | S:音频偏好只在 init 用 preferencesFlow.first 恢复一次；扫码轮询持有独立 Job，dismiss/stop 必须取消；invalidTrackUris 驱动失效曲目清理
+
+===/<repository>/app/src/main/java/com/cozydesk/app/ui/workspace/panels/===
+DeskNavigationRail.kt[EU6M]: F:左侧可折叠导航栏：三项一级分区与今日专注统计徽章 | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt, code:app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt | A:展开 180dp / 收起 52dp 由 animateDpAsState 过渡；收起态渲染 CollapsedNavEdgePill 边缘胶囊；选中项用 primaryAccent 高亮；底部显示今日轮数 | S:宽度 180/52dp 与 WorkspaceScreen 断点联动，改宽须同步屏幕侧；destinationIcon 须覆盖 WorkspaceDestination 全部枚举
+DeskPomodoroWidget.kt[EU8L]: F:桌面锚定番茄钟组件：圆环倒计时、快捷时长弹窗、任务选择弹窗与完成光波 | R:code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroTimerEngine.kt, code:app/src/main/java/com/cozydesk/app/ui/components/MotionPreferences.kt, code:app/src/main/java/com/cozydesk/app/ui/theme/Type.kt | A:圆环尺寸 compact 142dp / 常规 192dp；QuickDurationDialog 范围专注 1–180、短休 1–60、长休 1–90 分钟；呼吸光晕与 completionPulseId 扩散波受 allowMicroAnimations 控制 | S:微动效必须读 LocalDeskMotionConfig，系统移除动画时走静态值；快捷时长上限须与引擎 clamp 范围一致，否则保存值被静默改写
+FloatingTopBar.kt[EU7L]: F:顶部三胶囊悬浮栏：场景/壁纸菜单、番茄模式切换与音乐台/待办/常亮快捷开关 | R:code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt | A:左胶囊 DropdownMenu 列出 builtInScenes 与自定义壁纸（含暗角滑块与明暗色板切换）；中胶囊切换四模式；右胶囊切换音乐台抽屉、待办速览、屏幕常亮 | S:标签按 maxWidth 700/520/430dp 三档收缩，窄窗仅留图标；场景列表须遍历 DeskScene.builtInScenes 而非硬编码，新增场景自动出现
+MusicStationDrawer.kt[EU8L]: F:右侧专注音乐台抽屉：双源播放器、6 路白噪音混音器与本地/网易云歌单列表 | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt, code:app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt, code:app/src/main/java/com/cozydesk/app/domain/model/NeteaseModels.kt | A:LazyColumn 依次为标题+双源切换、播放器、白噪音 2×3 网格+总音量、歌单区；按 musicState.source 分支渲染本地曲库或网易云登录/歌单/曲目；封面经 Coil 异步加载 | S:同一 Composable 既作常驻侧栏又作模态覆盖层，签名不可分叉；WhiteNoiseId 顺序即混音网格顺序，新增音源须同步 whiteNoiseIcon 的 when 分支
+NeteaseQrLoginDialog.kt[EU7L]: F:网易云扫码登录弹窗，完整覆盖 QrLoginState 七种状态 | R:code:app/src/main/java/com/cozydesk/app/domain/model/NeteaseModels.kt, code:app/src/main/java/com/cozydesk/app/ui/components/QrCodeImage.kt | A:Dialog 固定宽 380dp；Ready/WaitingConfirm 显示暖色二维码与昵称头像；Expired/Error 提供刷新按钮；DisposableEffect 在弹窗退出时调用 onStopPolling | S:关闭必须经 DisposableEffect 停轮询，否则后台 2s 轮询泄漏；onStopPolling 用 rememberUpdatedState 包裹，避免捕获旧 lambda
+PlannerFullView.kt[EU8L]: F:待办计划一级页面与待办速览浮层：今日专注概览、进行中/已完成页签、任务增删改与设为当前专注 | R:code:app/src/main/java/com/cozydesk/app/data/repository/TaskRepository.kt, code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt | A:顶部 TodayFocusSummaryBanner 展示轮数/分钟/任务数；FullPlannerTab 切 ACTIVE/COMPLETED；QuickPlannerOverlay 为 360–460dp 浮层；任务编辑弹窗支持标题、学科标签与预估番茄数 | S:清空已完成仅在 COMPLETED 页签且有数据时显示；设为当前专注经 onFocusTaskAndOpenSpace 同时写 DataStore 并切回专注空间
+PureFullscreenOverlay.kt[EU6M]: F:纯净全屏专注覆盖层：仅留书房背景与底部极简倒计时卡片 | R:code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt, code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt | A:点背景空白退出全屏；右上角退出胶囊与底部卡片操作按钮；显示模式状态、倒计时、当前任务与今日轮数 | S:卡片自身 clickable 必须空实现拦截点击，否则误触退出；时间字号按 formattedTime 是否超过 5 字符分档 56sp/42sp
+SettingsFullView.kt[EU8L]: F:工作台设置页：番茄时长、提醒开关、场景壁纸、本地音乐目录、网易云直连与只读素材状态 | R:code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt, code:app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceViewModel.kt, code:app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt | A:单列 verticalScroll 卡片流、宽上限 780dp；含时长步进器、Switch 行、SAF 目录管理、扫码/公开 UID/手动 Cookie 三入口与 ReadOnlyAssetStatusCard | S:素材状态用 resources.getIdentifier 探测 drawable 与 raw，改名资源会让状态回退兜底；手动 Cookie 仅输入框暂存，提交后才经 ViewModel 加密持久化
+
+===/<repository>/app/src/main/res/drawable/===
+ic_launcher_background.xml[FV5T]: F:自适应图标背景层矢量：纯色深可可底 | R:code:app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml | A:108dp 视口以单 path 铺满 @color/cozy_launcher_bg | S:颜色引用 values/colors.xml 的 cozy_launcher_bg，改图标底色改该键即可
+ic_launcher_foreground.xml[FV5T]: F:自适应图标前景层矢量：暖色台灯灯罩、光锥与桌座 | R:code:app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml | A:108dp 视口四段 path：灯罩取 accent、半透明光锥 #40E5A967、灯杆与桌座取 warm | S:光锥用固定半透明色而非主题色，改色需保持 108dp 安全区内可辨识
+ic_notification_timer.xml[FV5T]: F:通知栏番茄钟小图标矢量（24dp 秒表剪影） | R:code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroForegroundService.kt | A:单 path 绘制表盘与指针，填充 #F2E8DC | S:通知 smallIcon 必须是纯 alpha 白色剪影，带彩色会被系统染成灰块
+
+===/<repository>/app/src/main/res/mipmap-anydpi-v26/===
+ic_launcher.xml[FV4T]: F:自适应启动图标声明：背景与前景层组合 | R:code:app/src/main/res/drawable/ic_launcher_background.xml, code:app/src/main/res/drawable/ic_launcher_foreground.xml | A:adaptive-icon 引用 ic_launcher_background 与 ic_launcher_foreground | S:仅 v26+ 有 anydpi 变体，minSdk 29 已覆盖，无需位图兜底
+ic_launcher_round.xml[FV4T]: F:圆形启动图标声明：与方形共用同一背景/前景层 | R:code:app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml | A:adaptive-icon 内容与 ic_launcher.xml 完全一致 | S:roundIcon 与 icon 内容须同步，改一处要改两处
+
+===/<repository>/app/src/main/res/values-night/===
+colors.xml[FV4T]: F:夜间资源颜色覆盖：仅窗口背景切换为深咖 | R:code:app/src/main/res/values/colors.xml | A:cozy_window_bg 覆盖为 #1C1714 | S:只覆盖 cozy_window_bg，启动图标色夜间仍取日间值，避免维护两套图标配色
+
+===/<repository>/app/src/main/res/values/===
+colors.xml[FV4T]: F:资源颜色常量：窗口背景与启动图标三色 | R:code:app/src/main/res/values-night/colors.xml, code:app/src/main/res/values/themes.xml | A:cozy_window_bg #F3E9DC、cozy_launcher_bg #3D2E24、cozy_launcher_accent #E5A967、cozy_launcher_warm #F2E8DC | S:色值须与 Compose 的 CozyPalette 同源；values-night 仅覆盖 cozy_window_bg，其余键夜间沿用日间值
+strings.xml[FV3T]: F:应用名字符串资源 | R:code:app/src/main/AndroidManifest.xml | A:app_name = CozyDesk | S:Manifest 的 android:label 引用此键，改名会同时改桌面显示名
+themes.xml[FV4T]: F:Activity 主题：无 ActionBar、透明系统栏、刘海短边适配 | R:code:app/src/main/AndroidManifest.xml, code:app/src/main/res/values/colors.xml | A:继承 android:Theme.Material.NoActionBar；windowBackground 用 cozy_window_bg；状态栏/导航栏透明；windowLayoutInDisplayCutoutMode=shortEdges | S:透明系统栏依赖 Activity 侧 edge-to-edge，只改主题不生效；windowBackground 走资源值以支持夜间覆盖
+
+===/<repository>/app/src/main/res/xml/===
+backup_rules.xml[FS7T]: F:Android 12 以下全量备份排除规则：跳过 DataStore 偏好文件 | R:code:app/src/main/res/xml/data_extraction_rules.xml, code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt | A:full-backup-content 排除 datastore/cozydesk_user_preferences.preferences_pb 与整个 datastore/ 目录 | S:DataStore 含 Keystore 加密 Cookie，跨设备无法解密，必须排除；与 data_extraction_rules 须同步维护
+data_extraction_rules.xml[FS7T]: F:Android 12+ 云备份与设备迁移排除规则 | R:code:app/src/main/res/xml/backup_rules.xml, code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt | A:cloud-backup 与 device-transfer 两段均排除 datastore/cozydesk_user_preferences.preferences_pb 与 datastore/ | S:两段都要写，漏 device-transfer 会让换机迁移带走加密 Cookie；排除路径须与 DataStore 文件名一致
+
+===/<repository>/app/src/test/java/com/cozydesk/app/core/audio/===
+NeteaseStreamRetryPolicyTest.kt[TR6T]: F:NeteaseStreamRetryPolicy 单元测试：首次 403 静默重试与配额复位 | R:code:app/src/main/java/com/cozydesk/app/core/audio/NeteaseStreamRetryPolicy.kt | A:3 个用例覆盖 403 消耗单次重试后回落 SkipGuard、播放成功 reset 恢复额度、不可恢复错误不重试；用假 TrackStreamResolver 验证 invalidateCachedStream 调用 | S:测试与实现同包以访问 internal 成员；改动重试语义须同步断言
+PlaybackSkipGuardTest.kt[TR6S]: F:PlaybackSkipGuard 单元测试：连续跳过熔断、去重与循环索引 | R:code:app/src/main/java/com/cozydesk/app/core/audio/PlaybackSkipGuard.kt | A:7 个用例覆盖 25 首全 VIP 停在 10 首、3 首小歌单不重访、单曲立即停、同 burst 重复 trackKey 立即停、reset 恢复额度、nextIndex/previousIndex 三模式 | S:断言同时约束 hardMaxSkips=10 与 min(歌单长度,10) 两条上限；改索引策略须同步两处用例
+
+===/<repository>/app/src/test/java/com/cozydesk/app/core/timer/===
+PomodoroTimerEngineTest.kt[TB6S]: F:PomodoroTimerEngine 单元测试：防漂移倒计时、完成入账与正计时 | R:code:app/src/main/java/com/cozydesk/app/core/timer/PomodoroTimerEngine.kt | A:EngineHarness 注入假时钟与回调；4 个用例覆盖长熄屏时间跳变、第四轮转长休并入账、正计时结束记录、自定义时长步进与边界钳制 | S:构造用 autoStartTickLoop=false 与 Dispatchers.Unconfined，测试靠手动推进 nowElapsedMs；断言落库 session 与任务番茄计数回调
+
+===/<repository>/app/src/test/java/com/cozydesk/app/data/local/===
+CozyDeskDatabaseMigrationTest.kt[TD6T]: F:Room MIGRATION_1_2 测试：建表语句与实体字段一致性 | R:code:app/src/main/java/com/cozydesk/app/data/local/CozyDeskDatabase.kt, code:app/src/main/java/com/cozydesk/app/data/local/entity/LocalTrackEntity.kt | A:用动态代理伪造 SupportSQLiteDatabase 捕获 execSQL；断言建表与唯一索引两条 SQL，并用反射核对实体字段与列定义 | S:反射比对是防 DDL 漂移的关键，新增实体字段必须同步迁移 SQL 否则测试失败
+
+===/<repository>/app/src/test/java/com/cozydesk/app/data/remote/netease/===
+NeteaseCryptoTest.kt[TS6T]: F:NeteaseCrypto 单元测试：weapi 双层 AES 与 RSA 输出格式 | R:code:app/src/main/java/com/cozydesk/app/data/remote/netease/NeteaseCrypto.kt | A:6 个用例校验 16 位字母数字密钥、params 可 Base64 解码、encSecKey 为 256 位小写 hex、不同密钥产物不同、双层解密还原原文、非法长度抛异常 | S:测试内用 AES 反向解密证明双层加密；encSecKey 长度 256 是协议硬约束
+NeteaseResponseParserTest.kt[TN6M]: F:NeteaseResponseParser 单元测试：扫码、账号、歌单、直链与风控解析 | R:code:app/src/main/java/com/cozydesk/app/data/remote/netease/NeteaseResponseParser.kt | A:8 个用例覆盖 unikey 嵌套/顶层两结构、800/801/802/803 与 Set-Cookie 合并、账号登录态、歌单字段与 https 升级、分批曲目详情与 VIP 标记、试听时段换算、-460/-462 风控归类、Cookie 属性剔除 | S:断言基于固定 JSON 样例，改解析字段须同步样例；风控码判定直接决定上层提示文案
+
+===/<repository>/app/src/test/java/com/cozydesk/app/ui/workspace/===
+WorkspaceDualSourceStateTest.kt[TU6S]: F:工作台双源与偏好仓库单元测试：状态派生、Cookie 加密迁移与场景主题 | R:code:app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt, code:app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt | A:用内存 DataStore 与假 CookieCipher；4 个用例验证本地曲目数不受网易云标签影响、切空本地标签时活跃队列仍为真、Cookie 加密与明文自动迁移、场景与壁纸主题解析 | S:假 Cipher 复用 CookieCipher.ENCRYPTED_PREFIX 前缀，否则迁移判定不触发；内存 DataStore 暴露 rawValue 供断言密文
+
+===/<repository>/gradle/===
+libs.versions.toml[FV6T]: F:版本目录：统一声明 AGP/Kotlin/Compose/Room/Media3/OkHttp/Coil/ZXing 版本与依赖坐标 | R:code:app/build.gradle.kts, code:build.gradle.kts | A:[versions] 集中版本号；[libraries] 声明依赖别名；[plugins] 声明五个插件 id 与版本；hilt 与 retrofit 为预留未启用 | S:依赖别名与 app/build.gradle.kts 的 libs.* 引用一一对应，删改别名会直接编译失败
+
+===/<repository>/gradle/wrapper/===
+gradle-wrapper.properties[FV4T]: F:Gradle Wrapper 配置：指定 Gradle 8.11.1 发行版与校验开关 | R:code:gradlew, code:gradlew.bat | A:distributionUrl 指向 gradle-8.11.1-bin.zip；networkTimeout 10s、retries=0、validateDistributionUrl=true；分发缓存随 GRADLE_USER_HOME | S:升级 Gradle 只改此文件；retries=0 时弱网首次下载失败需手动重试
