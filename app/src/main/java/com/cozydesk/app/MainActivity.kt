@@ -325,6 +325,7 @@ class MainActivity : ComponentActivity() {
                     onLogoutNetease = viewModel::logoutNetease,
                     onUpdateNeteaseQuality = viewModel::updateNeteaseQuality,
                     onSetSkipVipPreview = viewModel::setSkipVipPreview,
+                    onUpdateLyricStyle = viewModel::updateLyricStyle,
                     // 签到打卡、本地备份与脱敏诊断
                     onSaveCheckIn = viewModel::saveDailyCheckIn,
                     onExportBackupJson = ::launchBackupExport,

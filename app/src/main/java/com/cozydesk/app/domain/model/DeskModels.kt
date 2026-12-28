@@ -124,7 +124,9 @@ data class UserPreferences(
     val customWallpaperPath: String? = null,
     val customWallpaperScrimAlpha: Float = 0.18f,
     val customWallpaperUseDarkTheme: Boolean = true,
-    val staticBackgroundPowerSave: Boolean = false
+    val staticBackgroundPowerSave: Boolean = false,
+    // Issue #9: 全屏专注网易云歌词显示与样式持久化偏好
+    val lyricStyle: LyricStyleConfig = LyricStyleConfig()
 ) {
     val deskScene: DeskScene
         get() {
@@ -267,3 +269,114 @@ data class WhiteNoiseChannelPreview(
     val isActive: Boolean = false,
     val volume: Float = 0.65f
 )
+
+/**
+ * 全屏歌词字体族预设。
+ */
+enum class LyricFontFamily(val displayName: String) {
+    DEFAULT("系统默认"),
+    SANS_SERIF("无衬线"),
+    SERIF("衬线"),
+    MONOSPACE("等宽");
+
+    companion object {
+        fun fromName(raw: String?): LyricFontFamily =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
+ * 全屏歌词字重预设。
+ */
+enum class LyricFontWeight(val displayName: String) {
+    LIGHT("细体"),
+    NORMAL("常规"),
+    MEDIUM("中等"),
+    BOLD("粗体");
+
+    companion object {
+        fun fromName(raw: String?): LyricFontWeight =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MEDIUM
+    }
+}
+
+/**
+ * 全屏歌词护眼暖色预设（严格禁用纯白与纯黑）。
+ */
+enum class LyricColorPreset(
+    val displayName: String,
+    val dayHex: Long,
+    val nightHex: Long,
+    val swatchHex: Long
+) {
+    THEME_PRIMARY(
+        displayName = "跟随主题",
+        dayHex = 0xFFC87D55,
+        nightHex = 0xFFE5A967,
+        swatchHex = 0xFFC87D55
+    ),
+    WARM_IVORY(
+        displayName = "暖象牙",
+        dayHex = 0xFFF2E8DC,
+        nightHex = 0xFFF2E8DC,
+        swatchHex = 0xFFF2E8DC
+    ),
+    AMBER_GOLD(
+        displayName = "暖琥珀",
+        dayHex = 0xFFB87424,
+        nightHex = 0xFFE5A967,
+        swatchHex = 0xFFE5A967
+    ),
+    SAGE_GREEN(
+        displayName = "鼠尾草",
+        dayHex = 0xFF4F6F54,
+        nightHex = 0xFF98B99B,
+        swatchHex = 0xFF7A9A7E
+    ),
+    ROSE_CLAY(
+        displayName = "柔陶粉",
+        dayHex = 0xFF9E5A58,
+        nightHex = 0xFFD99A96,
+        swatchHex = 0xFFC4807D
+    ),
+    CARAMEL(
+        displayName = "暖焦糖",
+        dayHex = 0xFF8C4E2E,
+        nightHex = 0xFFD69A72,
+        swatchHex = 0xFFB97650
+    );
+
+    companion object {
+        fun fromName(raw: String?): LyricColorPreset =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: THEME_PRIMARY
+    }
+}
+
+/**
+ * 全屏歌词显示与样式配置（持久化至 DataStore）。
+ */
+data class LyricStyleConfig(
+    val enabled: Boolean = true,
+    val showBilingual: Boolean = true,
+    val fontSizeSp: Float = DEFAULT_FONT_SIZE_SP,
+    val fontFamily: LyricFontFamily = LyricFontFamily.DEFAULT,
+    val colorPreset: LyricColorPreset = LyricColorPreset.THEME_PRIMARY,
+    val fontWeight: LyricFontWeight = LyricFontWeight.MEDIUM,
+    val alpha: Float = DEFAULT_ALPHA
+) {
+    fun sanitized(): LyricStyleConfig = copy(
+        fontSizeSp = (if (fontSizeSp.isFinite()) fontSizeSp else DEFAULT_FONT_SIZE_SP)
+            .coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP),
+        alpha = (if (alpha.isFinite()) alpha else DEFAULT_ALPHA)
+            .coerceIn(MIN_ALPHA, MAX_ALPHA)
+    )
+
+    companion object {
+        const val MIN_FONT_SIZE_SP: Float = 12f
+        const val MAX_FONT_SIZE_SP: Float = 28f
+        const val DEFAULT_FONT_SIZE_SP: Float = 17f
+        const val MIN_ALPHA: Float = 0.35f
+        const val MAX_ALPHA: Float = 1.0f
+        const val DEFAULT_ALPHA: Float = 0.90f
+    }
+}
