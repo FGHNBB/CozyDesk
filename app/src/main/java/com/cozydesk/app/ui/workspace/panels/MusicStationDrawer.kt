@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -132,6 +133,7 @@ fun MusicStationDrawer(
     onImportSingleMusicFiles: () -> Unit,
     onSelectFolderFilter: (String?) -> Unit,
     onPlayTrack: (AudioTrack) -> Unit,
+    onDeleteLocalTrack: (AudioTrack) -> Unit,
     onToggleMusicPlayPause: () -> Unit,
     onSeekMusic: (Long) -> Unit,
     onSkipMusicNext: () -> Unit,
@@ -402,7 +404,8 @@ fun MusicStationDrawer(
                             track = track,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && musicState.isPlaying,
-                            onClick = { onPlayTrack(track) }
+                            onClick = { onPlayTrack(track) },
+                            onDelete = { onDeleteLocalTrack(track) }
                         )
                     }
                 }
@@ -1872,7 +1875,8 @@ private fun LocalTrackRow(
     track: AudioTrack,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
     val bgColor = if (isCurrent) {
@@ -1896,7 +1900,7 @@ private fun LocalTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -1947,6 +1951,24 @@ private fun LocalTrackRow(
                 ),
                 color = if (isCurrent) deskColors.primaryAccent else deskColors.textSecondary
             )
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Surface(
+                onClick = onDelete,
+                modifier = Modifier.size(32.dp),
+                shape = CircleShape,
+                color = Color.Transparent
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "删除单曲",
+                        tint = deskColors.textSecondary.copy(alpha = 0.78f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }

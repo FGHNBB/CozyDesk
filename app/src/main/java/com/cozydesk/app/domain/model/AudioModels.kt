@@ -187,11 +187,11 @@ data class WhiteNoiseState(
 }
 
 /**
- * Phase 6 左侧 NavigationRail 一级分区目标（默认进入 [FOCUS_SPACE]）。
+ * Phase 6 左侧 NavigationRail 一级分区目标（默认进入 [DASHBOARD]）。
  */
 enum class WorkspaceDestination(val label: String) {
-    FOCUS_SPACE("专注空间"),
     DASHBOARD("工作台总览"),
+    FOCUS_SPACE("专注空间"),
     PLANNER("待办计划"),
     CHECK_IN("签到打卡"),
     SETTINGS("设置")

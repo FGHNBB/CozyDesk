@@ -69,6 +69,7 @@ data class WorkspaceActions(
     val onImportSingleMusicFiles: () -> Unit,
     val onSelectFolderFilter: (String?) -> Unit,
     val onPlayTrack: (AudioTrack) -> Unit,
+    val onDeleteLocalTrack: (AudioTrack) -> Unit,
     val onToggleMusicPlayPause: () -> Unit,
     val onSeekMusic: (Long) -> Unit,
     val onSkipMusicNext: () -> Unit,

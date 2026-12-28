@@ -272,6 +272,25 @@ class MusicPlayerController(
     }
 
     /**
+     * 立即从本地曲库缓存与活跃本地队列中移除指定曲目，避免删除后继续播放僵尸条目。
+     */
+    fun removeLocalTrack(trackUri: String) {
+        runOnMain {
+            if (isReleased || trackUri.isBlank()) return@runOnMain
+            if (pendingPlayTrack?.uri == trackUri) {
+                pendingPlayTrack = null
+            }
+            val updatedTracks = localTracks.filterNot { it.uri == trackUri }
+            if (updatedTracks.size == localTracks.size) return@runOnMain
+            syncLocalPlaylist(
+                tracks = updatedTracks,
+                authorizedFolders = _state.value.authorizedFolders,
+                isScanning = _state.value.isScanning
+            )
+        }
+    }
+
+    /**
      * 更新当前展示的网易云歌单曲目列表。
      * 绝不打断正在播放的本地或网易云音频流，也绝不批量解析音频直链。
      */

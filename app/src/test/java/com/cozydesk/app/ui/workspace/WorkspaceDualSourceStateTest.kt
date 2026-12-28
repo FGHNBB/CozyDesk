@@ -174,4 +174,20 @@ class WorkspaceDualSourceStateTest {
         assertEquals(DeskScene.RAINY_LAMP, missingCustomPrefs.deskScene)
         assertEquals(ThemeMode.NIGHT, missingCustomPrefs.themeMode)
     }
+
+    @Test
+    fun workspaceUiState_defaultsToDashboardAndOrdersDashboardBeforeFocusSpace() {
+        val initialState = WorkspaceUiState()
+        assertEquals(
+            com.cozydesk.app.domain.model.WorkspaceDestination.DASHBOARD,
+            initialState.destination
+        )
+        assertEquals(
+            listOf(
+                com.cozydesk.app.domain.model.WorkspaceDestination.DASHBOARD,
+                com.cozydesk.app.domain.model.WorkspaceDestination.FOCUS_SPACE
+            ),
+            com.cozydesk.app.domain.model.WorkspaceDestination.entries.take(2)
+        )
+    }
 }
