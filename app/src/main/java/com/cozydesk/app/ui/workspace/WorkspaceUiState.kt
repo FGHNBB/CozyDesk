@@ -1,9 +1,13 @@
 package com.cozydesk.app.ui.workspace
 
+import com.cozydesk.app.domain.model.CheckInStats
+import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroTimerState
+import com.cozydesk.app.domain.model.RecentCheckInRecord
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.domain.model.TodayFocusStats
@@ -12,7 +16,7 @@ import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.domain.model.WorkspaceDestination
 
 /**
- * Phase 3 沉浸式书桌主界面单一可信状态树 (UDF)。
+ * CozyDesk 沉浸式书桌主界面单一可信状态树 (UDF)。
  */
 data class WorkspaceUiState(
     val preferences: UserPreferences = UserPreferences(),
@@ -25,6 +29,14 @@ data class WorkspaceUiState(
     val musicState: MusicPlayerState = MusicPlayerState(),
     val whiteNoiseState: WhiteNoiseState = WhiteNoiseState(),
     val neteaseState: NeteaseUiState = NeteaseUiState(),
+    val checkInStats: CheckInStats = CheckInStats(),
+    val todayCheckIn: DailyCheckIn? = null,
+    val allCheckIns: List<DailyCheckIn> = emptyList(),
+    val heatmapCells: List<HeatmapCell> = emptyList(),
+    val recentCheckIns: List<RecentCheckInRecord> = emptyList(),
+    val weeklyFocusMinutes: Int = 0,
+    val isBackupBusy: Boolean = false,
+    val backupStatusMessage: String? = null,
     val bannerMessage: String? = null
 ) {
     val themeMode: ThemeMode

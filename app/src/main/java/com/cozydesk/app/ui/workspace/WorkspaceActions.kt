@@ -2,6 +2,8 @@ package com.cozydesk.app.ui.workspace
 
 import androidx.compose.runtime.Immutable
 import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.BackupRestoreMode
+import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
@@ -91,5 +93,12 @@ data class WorkspaceActions(
     val onApplyNeteaseManualCookie: (String) -> Unit,
     val onLogoutNetease: () -> Unit,
     val onUpdateNeteaseQuality: (NeteaseQualityLevel) -> Unit,
-    val onSetSkipVipPreview: (Boolean) -> Unit
+    val onSetSkipVipPreview: (Boolean) -> Unit,
+
+    // === 签到打卡、本地备份与脱敏诊断（Phase 6）===
+    val onSaveCheckIn: (CheckInMood, String) -> Unit,
+    val onExportBackupJson: () -> Unit,
+    val onImportBackupJson: (BackupRestoreMode) -> Unit,
+    val onCopyDiagnostics: () -> Unit,
+    val onOpenGitHubBugIssue: () -> Unit
 )

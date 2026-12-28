@@ -41,7 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.WorkspaceDestination
+import com.cozydesk.app.ui.checkin.CheckInScreen
 import com.cozydesk.app.ui.components.CozyRoomBackground
+import com.cozydesk.app.ui.dashboard.DashboardScreen
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
 import com.cozydesk.app.ui.workspace.panels.DeskPomodoroWidget
@@ -55,7 +57,7 @@ import com.cozydesk.app.ui.workspace.panels.SettingsFullView
 import kotlinx.coroutines.delay
 
 /**
- * Phase 5 平板大屏 + 分屏三档响应式沉浸式 CozyDesk 主工作台：
+ * Phase 5/6 平板大屏 + 分屏三档响应式沉浸式 CozyDesk 主工作台：
  * - `>= 1100.dp`（OPPO Pad 5 Pro 13.8 寸全屏）：左栏、中央书桌、右侧音乐台三栏舒展共存；
  * - `720–1099.dp`（中等横屏/2:1 分屏）：展开右侧音乐台时自动收起左栏避让，保障中央番茄钟清晰舒展；
  * - `< 720.dp` 或高度 `< 580.dp`（窄分屏/小窗）：右侧音乐台转为模态抽屉覆盖，番茄钟切换紧凑圆环与字号防截断。
@@ -188,8 +190,29 @@ fun WorkspaceScreen(
                                 }
 
                                 WorkspaceDestination.DASHBOARD -> {
-                                    // Phase 6 Stage 0 占位：由 @p6-insights-ui 替换为工作台总览面板
-                                    DestinationPlaceholderCard(title = destination.label)
+                                    DashboardScreen(
+                                        checkInStats = uiState.checkInStats,
+                                        todayCheckIn = uiState.todayCheckIn,
+                                        todayStats = uiState.todayStats,
+                                        weeklyFocusMinutes = uiState.weeklyFocusMinutes,
+                                        activeTasks = uiState.activeTasks,
+                                        completedTasksCount = uiState.completedTasks.size,
+                                        pomodoroState = uiState.pomodoro,
+                                        activeFocusTask = uiState.activeFocusTask,
+                                        onNavigateToCheckIn = {
+                                            actions.onSelectDestination(WorkspaceDestination.CHECK_IN)
+                                        },
+                                        onNavigateToFocusSpace = {
+                                            actions.onSelectDestination(WorkspaceDestination.FOCUS_SPACE)
+                                        },
+                                        onNavigateToPlanner = {
+                                            actions.onSelectDestination(WorkspaceDestination.PLANNER)
+                                        },
+                                        onToggleTaskCompleted = actions.onToggleTaskCompleted,
+                                        onFocusTaskAndOpenSpace = actions.onFocusTaskAndOpenSpace,
+                                        onToggleTimerStartPause = actions.onTogglePomodoroStartPause,
+                                        onEnterPureFullscreen = actions.onEnterPureFullscreen
+                                    )
                                 }
 
                                 WorkspaceDestination.PLANNER -> {
@@ -209,8 +232,14 @@ fun WorkspaceScreen(
                                 }
 
                                 WorkspaceDestination.CHECK_IN -> {
-                                    // Phase 6 Stage 0 占位：由 @p6-insights-ui 替换为签到打卡与热力图面板
-                                    DestinationPlaceholderCard(title = destination.label)
+                                    CheckInScreen(
+                                        stats = uiState.checkInStats,
+                                        todayCheckIn = uiState.todayCheckIn,
+                                        allCheckIns = uiState.allCheckIns,
+                                        heatmapCells = uiState.heatmapCells,
+                                        recentRecords = uiState.recentCheckIns,
+                                        onSaveCheckIn = actions.onSaveCheckIn
+                                    )
                                 }
 
                                 WorkspaceDestination.SETTINGS -> {
@@ -239,7 +268,13 @@ fun WorkspaceScreen(
                                         onUpdateNeteaseQuality = actions.onUpdateNeteaseQuality,
                                         onSetSkipVipPreview = actions.onSetSkipVipPreview,
                                         onApplyNeteasePublicUid = actions.onApplyNeteasePublicUid,
-                                        onApplyNeteaseManualCookie = actions.onApplyNeteaseManualCookie
+                                        onApplyNeteaseManualCookie = actions.onApplyNeteaseManualCookie,
+                                        isBackupBusy = uiState.isBackupBusy,
+                                        backupStatusMessage = uiState.backupStatusMessage,
+                                        onExportBackupJson = actions.onExportBackupJson,
+                                        onImportBackupJson = actions.onImportBackupJson,
+                                        onCopyDiagnostics = actions.onCopyDiagnostics,
+                                        onOpenGitHubBugIssue = actions.onOpenGitHubBugIssue
                                     )
                                 }
                             }
@@ -439,30 +474,5 @@ private fun NoticeBannerPill(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
-    }
-}
-
-@Composable
-private fun DestinationPlaceholderCard(
-    title: String
-) {
-    val deskColors = CozyDeskTheme.colors
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCard,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = deskColors.textPrimary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-            )
-        }
     }
 }

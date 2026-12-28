@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +23,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
@@ -55,8 +58,9 @@ import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
 /**
  * 左侧可折叠暖色半透导航栏：
- * - 展开态（180.dp）：CozyDesk 暖灯品牌头 + 3 项一级分区 + 底部「今日 X 轮」轻统计徽章；
+ * - 展开态（180.dp）：CozyDesk 暖灯品牌头 + 5 项一级分区 + 底部「今日 X 轮」轻统计徽章；
  * - 收起态：平滑折叠为左上角纤巧边缘胶囊按钮，释放最大窗景视野。
+ * - 分屏/紧凑高度：中间分区列表自动支持纵向滚动，极矮窗口隐藏底部统计徽章防止溢出。
  */
 @Composable
 fun DeskNavigationRail(
@@ -98,120 +102,135 @@ fun DeskNavigationRail(
                     border = BorderStroke(1.dp, deskColors.cardBorder),
                     shadowElevation = 4.dp
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                    ) {
-                        // 顶部品牌头 + 折叠按钮
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(30.dp),
-                                shape = CircleShape,
-                                color = deskColors.primaryAccent.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.35f))
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lightbulb,
-                                        contentDescription = null,
-                                        tint = deskColors.primaryAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val showFullFooter = maxHeight >= 410.dp
+                        val compactVertical = maxHeight < 460.dp
 
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Text(
-                                text = "CozyDesk",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = deskColors.textPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Surface(
-                                onClick = onToggleCollapse,
-                                modifier = Modifier.size(28.dp),
-                                shape = CircleShape,
-                                color = deskColors.trackInactive.copy(alpha = 0.65f)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronLeft,
-                                        contentDescription = "收起侧边导航栏",
-                                        tint = deskColors.textSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // 3 项一级分区导航
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            WorkspaceDestination.entries.forEach { destination ->
-                                NavDestinationItem(
-                                    destination = destination,
-                                    selected = selectedDestination == destination,
-                                    badgeCount = if (destination == WorkspaceDestination.PLANNER) activeTaskCount else 0,
-                                    onClick = { onSelectDestination(destination) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    horizontal = 11.dp,
+                                    vertical = if (compactVertical) 10.dp else 14.dp
                                 )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // 底部极简今日专注统计徽章
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            // 顶部品牌头 + 折叠按钮
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Surface(
+                                    modifier = Modifier.size(30.dp),
+                                    shape = CircleShape,
+                                    color = deskColors.primaryAccent.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.35f))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = deskColors.primaryAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "今日 ${todayStats.completedPomodoros} 轮",
-                                        style = TabularNumberTextStyle.copy(
-                                            fontSize = MaterialTheme.typography.labelLarge.fontSize
-                                        ),
-                                        color = deskColors.textPrimary,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lightbulb,
+                                            contentDescription = null,
+                                            tint = deskColors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
                                 Text(
-                                    text = "已累计专注 ${todayStats.totalFocusMinutes} 分钟",
-                                    style = TabularNumberTextStyle.copy(
-                                        fontSize = MaterialTheme.typography.labelSmall.fontSize
-                                    ),
-                                    color = deskColors.textSecondary,
+                                    text = "CozyDesk",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = deskColors.textPrimary,
                                     maxLines = 1,
                                     softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
+
+                                Surface(
+                                    onClick = onToggleCollapse,
+                                    modifier = Modifier.size(28.dp),
+                                    shape = CircleShape,
+                                    color = deskColors.trackInactive.copy(alpha = 0.65f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronLeft,
+                                            contentDescription = "收起侧边导航栏",
+                                            tint = deskColors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(if (compactVertical) 10.dp else 14.dp))
+                            HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+                            Spacer(modifier = Modifier.height(if (compactVertical) 10.dp else 14.dp))
+
+                            // 5 项一级分区导航（紧凑高度下可纵向滚动）
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(if (compactVertical) 4.dp else 6.dp)
+                            ) {
+                                WorkspaceDestination.entries.forEach { destination ->
+                                    NavDestinationItem(
+                                        destination = destination,
+                                        selected = selectedDestination == destination,
+                                        badgeCount = if (destination == WorkspaceDestination.PLANNER) activeTaskCount else 0,
+                                        onClick = { onSelectDestination(destination) }
+                                    )
+                                }
+                            }
+
+                            if (showFullFooter) {
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                // 底部极简今日专注统计徽章
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = deskColors.primaryAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = "今日 ${todayStats.completedPomodoros} 轮",
+                                                style = TabularNumberTextStyle.copy(
+                                                    fontSize = MaterialTheme.typography.labelLarge.fontSize
+                                                ),
+                                                color = deskColors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Text(
+                                            text = "已累计专注 ${todayStats.totalFocusMinutes} 分钟",
+                                            style = TabularNumberTextStyle.copy(
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize
+                                            ),
+                                            color = deskColors.textSecondary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -290,7 +309,7 @@ private fun NavDestinationItem(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 11.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selected) {
@@ -301,17 +320,17 @@ private fun NavDestinationItem(
                         .clip(RoundedCornerShape(2.dp))
                         .background(deskColors.primaryAccent)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
             }
 
             Icon(
                 imageVector = destinationIcon(destination),
                 contentDescription = destination.label,
                 tint = contentColor,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
 
-            Spacer(modifier = Modifier.width(9.dp))
+            Spacer(modifier = Modifier.width(7.dp))
 
             Text(
                 text = destination.label,
