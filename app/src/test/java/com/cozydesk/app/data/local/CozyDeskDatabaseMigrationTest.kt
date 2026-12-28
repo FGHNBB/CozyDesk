@@ -1,8 +1,10 @@
 package com.cozydesk.app.data.local
 
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Modifier
@@ -10,12 +12,7 @@ import java.lang.reflect.Proxy
 
 class CozyDeskDatabaseMigrationTest {
 
-    @Test
-    fun migration1To2_createsLocalTracksTableAndUniqueUriIndexMatchingEntitySchema() {
-        val migration = CozyDeskDatabase.MIGRATION_1_2
-        assertEquals(1, migration.startVersion)
-        assertEquals(2, migration.endVersion)
-
+    private fun captureMigrationSql(migration: androidx.room.migration.Migration): List<String> {
         val executedSql = mutableListOf<String>()
         val fakeDb = Proxy.newProxyInstance(
             SupportSQLiteDatabase::class.java.classLoader,
@@ -26,8 +23,17 @@ class CozyDeskDatabaseMigrationTest {
             }
             null
         } as SupportSQLiteDatabase
-
         migration.migrate(fakeDb)
+        return executedSql
+    }
+
+    @Test
+    fun migration1To2_createsLocalTracksTableAndUniqueUriIndexMatchingEntitySchema() {
+        val migration = CozyDeskDatabase.MIGRATION_1_2
+        assertEquals(1, migration.startVersion)
+        assertEquals(2, migration.endVersion)
+
+        val executedSql = captureMigrationSql(migration)
 
         assertEquals(2, executedSql.size)
         val createTableSql = executedSql[0]
@@ -65,5 +71,48 @@ class CozyDeskDatabaseMigrationTest {
                 "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_tracks_uri` ON `local_tracks` (`uri`)"
             )
         )
+    }
+
+    @Test
+    fun migration2To3_createsDailyCheckInsTableMatchingEntitySchemaWithoutTouchingExistingTables() {
+        val migration = CozyDeskDatabase.MIGRATION_2_3
+        assertEquals(2, migration.startVersion)
+        assertEquals(3, migration.endVersion)
+
+        val executedSql = captureMigrationSql(migration)
+
+        assertEquals(1, executedSql.size)
+        val createTableSql = executedSql[0]
+
+        // 核对表名、主键与 CREATE TABLE 语句
+        assertTrue(createTableSql.contains("CREATE TABLE IF NOT EXISTS `daily_check_ins`"))
+        assertTrue(createTableSql.contains("PRIMARY KEY(`dateEpochDay`)"))
+
+        // 反射核对 DailyCheckInEntity 全部声明字段与迁移 DDL 1:1 一致
+        val entityFieldNames = DailyCheckInEntity::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+            .map { it.name }
+            .toSet()
+
+        val expectedColumnDefs = mapOf(
+            "dateEpochDay" to "`dateEpochDay` INTEGER NOT NULL",
+            "mood" to "`mood` TEXT NOT NULL",
+            "note" to "`note` TEXT NOT NULL",
+            "updatedAt" to "`updatedAt` INTEGER NOT NULL"
+        )
+        assertEquals(expectedColumnDefs.keys, entityFieldNames)
+
+        expectedColumnDefs.values.forEach { columnDef ->
+            assertTrue("Missing column DDL: $columnDef", createTableSql.contains(columnDef))
+        }
+
+        // 核对不触碰任何既有业务表，不含破坏性语句
+        val upperSql = createTableSql.uppercase()
+        assertFalse(upperSql.contains("DROP "))
+        assertFalse(upperSql.contains("DELETE "))
+        assertFalse(upperSql.contains("ALTER "))
+        assertFalse(createTableSql.contains("`tasks`"))
+        assertFalse(createTableSql.contains("`focus_sessions`"))
+        assertFalse(createTableSql.contains("`local_tracks`"))
     }
 }

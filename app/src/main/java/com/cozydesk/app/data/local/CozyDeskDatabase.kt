@@ -6,24 +6,28 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cozydesk.app.data.local.dao.DailyCheckInDao
 import com.cozydesk.app.data.local.dao.FocusSessionDao
 import com.cozydesk.app.data.local.dao.LocalTrackDao
 import com.cozydesk.app.data.local.dao.TaskDao
+import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.FocusSessionEntity
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
 import com.cozydesk.app.data.local.entity.TaskEntity
 
 /**
  * CozyDesk 本地离线数据库（Room + KSP）。
- * 包含学习任务表 (`tasks`)、专注历史记录表 (`focus_sessions`) 与本地曲库表 (`local_tracks`)。
+ * 包含学习任务表 (`tasks`)、专注历史记录表 (`focus_sessions`)、本地曲库表 (`local_tracks`)
+ * 与每日签到表 (`daily_check_ins`)。
  */
 @Database(
     entities = [
         TaskEntity::class,
         FocusSessionEntity::class,
-        LocalTrackEntity::class
+        LocalTrackEntity::class,
+        DailyCheckInEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class CozyDeskDatabase : RoomDatabase() {
@@ -31,6 +35,7 @@ abstract class CozyDeskDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun focusSessionDao(): FocusSessionDao
     abstract fun localTrackDao(): LocalTrackDao
+    abstract fun dailyCheckInDao(): DailyCheckInDao
 
     companion object {
         private const val DATABASE_NAME = "cozydesk.db"
@@ -58,13 +63,29 @@ abstract class CozyDeskDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_check_ins` (
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `mood` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateEpochDay`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): CozyDeskDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 CozyDeskDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(FirstInstallSeedCallback())
                 .build()
         }
