@@ -23,10 +23,10 @@ interface LocalTrackDao {
     suspend fun upsert(track: LocalTrackEntity)
 
     @Query("DELETE FROM local_tracks WHERE folderUri = :folderUri")
-    suspend fun deleteByFolderUri(folderUri: String)
+    suspend fun deleteByFolderUri(folderUri: String): Int
 
     @Query("DELETE FROM local_tracks WHERE uri = :uri")
-    suspend fun deleteByUri(uri: String)
+    suspend fun deleteByUri(uri: String): Int
 
     @Query("DELETE FROM local_tracks WHERE folderUri = :folderUri AND uri NOT IN (:validUris)")
     suspend fun deleteStaleTracksInFolder(folderUri: String, validUris: List<String>)
