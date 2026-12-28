@@ -116,7 +116,7 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
 
 ### 2. 项目不可逾越的红线
 
-1. **零干扰启动**：应用默认入口必须为 `WorkspaceDestination.FOCUS_SPACE`（全屏专注空间），不得把首页改为强弹窗、广告位或高干扰仪表盘。
+1. **零干扰暖色启动**：应用默认入口为 `WorkspaceDestination.DASHBOARD`（暖色工作台总览；左侧导航栏顺序：`DASHBOARD` → `FOCUS_SPACE` → `PLANNER` → `CHECK_IN` → `SETTINGS`），不得引入强弹窗、广告位或高干扰营销元素。
 2. **昼夜暖色护眼体系**：UI 颜色必须统一使用 `LocalStudyDeskColors` 语义色板，**禁用硬编码纯白 `#FFFFFF` 与纯黑 `#000000`**。
 3. **OPPO Pad 5 Pro 13.8" 大屏与分屏断点**：所有布局修改必须兼顾平板横屏与分屏自适应断点（`1100dp` / `720dp` / `580dp`），避免写死窄屏尺寸或破坏双栏/紧凑模式切换。
 4. **隐私与凭据安全**：绝不打印、提交、回贴或硬编码网易云 Cookie、`MUSIC_U`、Keystore 密码、`keystore.properties`、`local.properties` 或任何 API Key；Issue 诊断信息必须脱敏。
@@ -143,5 +143,6 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
 
 - **严禁直接推送 `main` 分支**。
 - 所有 Bug 自动/辅助修复统一在 `fix/issue-<N>` 分支进行，提交 PR 指向 `main`，并在 PR 正文中包含变更文件清单、验证结果与 `Closes #<N>`。
+- **共同开发署名（强制）**：每一条提交的 Commit 消息末尾必须空一行并附上 `Co-authored-by: Gemini <200291788+gemini-code-assist@users.noreply.github.com>`；提交前务必清理或排除未追踪的 `.kotlin/` 构建缓存目录。
 - PR 合并前须通过 `PR Check` 工作流，并在 Actions Artifacts 中产出 `cozydesk-debug-apk` 供平板装包实测验证。
 
