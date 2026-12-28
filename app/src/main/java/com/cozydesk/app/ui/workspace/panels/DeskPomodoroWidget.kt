@@ -12,12 +12,16 @@ import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,17 +35,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -66,7 +72,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -79,11 +88,12 @@ import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
 /**
- * 书桌中下区沉浸式番茄钟核心组件（锚定于木质桌垫区域，留出上方大片窗景视野）：
- * - 顶部轻状态与轮次提示；
- * - 中部微光圆环（正计时附带柔和呼吸光晕）+ 52.sp tnum 等宽倒计时（点击调时长）+ 任务快捷绑定胶囊；
- * - 底部紧凑操作胶囊行：开始/暂停、重置、跳过/结束记录、纯净全屏；
- * - 最底部极简今日专注统计条。
+ * 专注空间顶部居中番茄钟横幅（将下方书房窗景与木桌完整留给用户欣赏）：
+ * - 可用宽度 `>= 600.dp`（宽屏/中宽平板）：居中单行暖色毛玻璃横幅（上限 `760.dp`），
+ *   左侧紧凑呼吸圆环 + 阶段状态/4 轮进度点 + 今日统计，中间等宽 `tnum` 倒计时（点击调时长）与任务胶囊，
+ *   右侧开始/暂停暖色主按钮与重置/跳过(或正计时结束记录)/纯净全屏快捷图标，底部贴合 3.dp 细进度条；
+ * - 可用宽度 `360–599.dp`（分屏/窄窗）：居中双行紧凑横幅（上限 `560.dp`），保证零裁切零重叠；
+ * - 可用宽度 `< 360.dp`（极限分屏开抽屉）：居中三行微缩横幅，确保最窄 `268.dp` 下仍对称舒展。
  */
 @Composable
 fun DeskPomodoroWidget(
@@ -111,32 +121,41 @@ fun DeskPomodoroWidget(
         deskColors.primaryAccent
     }
 
-    val statusText = remember(state.mode, state.isRunning, state.completedFocusInCycle, state.displaySeconds) {
+    val statusText = remember(state.mode, state.isRunning, state.displaySeconds) {
         when (state.mode) {
-            PomodoroMode.FOCUS -> {
-                val round = state.completedFocusInCycle + 1
-                if (state.isRunning) "· 正在专注 · 第 $round 轮" else "· 准备专注 · 第 $round 轮"
-            }
-            PomodoroMode.SHORT_BREAK -> {
-                if (state.isRunning) "· 短暂休息中 · 放松片刻" else "· 短暂休息 · 准备就绪"
-            }
-            PomodoroMode.LONG_BREAK -> {
-                if (state.isRunning) "· 深度长休中 · 舒展身心" else "· 深度长休 · 准备就绪"
-            }
+            PomodoroMode.FOCUS -> if (state.isRunning) "正在专注" else "准备专注"
+            PomodoroMode.SHORT_BREAK -> if (state.isRunning) "短暂休息" else "短休就绪"
+            PomodoroMode.LONG_BREAK -> if (state.isRunning) "深度长休" else "长休就绪"
             PomodoroMode.STOPWATCH -> when {
-                state.isRunning -> "· 沉浸正计时 · 持续专注中"
-                state.displaySeconds > 0 -> "· 沉浸正计时 · 已暂停"
-                else -> "· 沉浸正计时 · 自由记录"
+                state.isRunning -> "沉浸正计时"
+                state.displaySeconds > 0 -> "正计时暂停"
+                else -> "正计时"
             }
         }
+    }
+
+    val primaryButtonLabel = remember(state.mode, state.isRunning, state.displaySeconds) {
+        when {
+            state.isRunning -> "暂停"
+            state.mode == PomodoroMode.STOPWATCH && state.displaySeconds > 0 -> "继续"
+            state.mode == PomodoroMode.STOPWATCH -> "开始"
+            state.mode.isBreak -> "休息"
+            else -> "专注"
+        }
+    }
+
+    val displayProgress = if (state.mode == PomodoroMode.STOPWATCH && state.displaySeconds == 0) {
+        0f
+    } else {
+        state.progress.coerceIn(0f, 1f)
     }
 
     // 运行态柔和呼吸微光（尊重系统「移除动画」设置）
     val haloAlpha = if (state.isRunning && motionConfig.allowMicroAnimations) {
         val infiniteTransition = rememberInfiniteTransition(label = "deskRingHalo")
         val animated by infiniteTransition.animateFloat(
-            initialValue = 0.12f,
-            targetValue = 0.28f,
+            initialValue = 0.14f,
+            targetValue = 0.32f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
@@ -145,9 +164,9 @@ fun DeskPomodoroWidget(
         )
         animated
     } else if (state.isRunning) {
-        0.18f
+        0.20f
     } else {
-        0.06f
+        0.07f
     }
 
     // 阶段完成柔和扩散光波（仅在 completionPulseId 递增且允许微动效时触发）
@@ -163,288 +182,113 @@ fun DeskPomodoroWidget(
         }
     }
 
-    val ringSize = if (compactLayout) 142.dp else 192.dp
-    val timerFontSize = when {
-        compactLayout && state.formattedTime.length > 5 -> 28.sp
-        compactLayout -> 38.sp
-        state.formattedTime.length > 5 -> 38.sp
-        else -> 52.sp
-    }
-    val timerLineHeight = when {
-        compactLayout && state.formattedTime.length > 5 -> 34.sp
-        compactLayout -> 44.sp
-        state.formattedTime.length > 5 -> 44.sp
-        else -> 58.sp
-    }
-
-    Surface(
-        modifier = modifier.widthIn(
-            min = if (compactLayout) 280.dp else 360.dp,
-            max = if (compactLayout) 420.dp else 484.dp
-        ),
-        shape = RoundedCornerShape(if (compactLayout) 22.dp else 26.dp),
-        color = deskColors.surfaceCard,
-        border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 4.dp
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Column(
-            modifier = Modifier
+        val isWideBanner = maxWidth >= 600.dp
+        val showInlineTaskPill = maxWidth >= 700.dp
+        val isUltraNarrow = maxWidth < 360.dp
+
+        val bannerWidthModifier = if (isWideBanner) {
+            Modifier
+                .widthIn(max = 760.dp)
                 .fillMaxWidth()
-                .padding(
-                    horizontal = if (compactLayout) 14.dp else 20.dp,
-                    vertical = if (compactLayout) 12.dp else 18.dp
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally
+        } else {
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+        }
+
+        Surface(
+            modifier = bannerWidthModifier,
+            shape = RoundedCornerShape(22.dp),
+            color = deskColors.surfaceCard,
+            border = BorderStroke(1.dp, deskColors.cardBorder),
+            shadowElevation = 4.dp
         ) {
-            // 1. 顶部状态与轮次轻文本
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(
-                            color = if (state.isRunning) activeAccent else deskColors.textSecondary.copy(alpha = 0.55f),
-                            shape = CircleShape
-                        )
-                )
-                Text(
-                    text = statusText,
-                    style = TabularNumberTextStyle.copy(
-                        fontSize = MaterialTheme.typography.labelLarge.fontSize
-                    ),
-                    color = deskColors.textSecondary,
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = Modifier.height(if (compactLayout) 6.dp else 10.dp))
-
-            // 2. 中部微光圆环 + 完成光波 + 等宽倒计时大数字
-            Box(
-                modifier = Modifier.size(ringSize),
-                contentAlignment = Alignment.Center
-            ) {
-                val trackColor = deskColors.trackInactive
-                val waveProgress = completionWave.value
-
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidth = if (compactLayout) 6.5.dp.toPx() else 8.dp.toPx()
-                    val inset = strokeWidth / 2f + 4.dp.toPx()
-                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                    val topLeft = Offset(inset, inset)
-
-                    // 运行态柔和呼吸微光
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                activeAccent.copy(alpha = haloAlpha),
-                                activeAccent.copy(alpha = haloAlpha * 0.25f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = size.minDimension * 0.52f
-                        )
-                    )
-
-                    // 阶段完成柔和扩散光波
-                    if (waveProgress > 0.005f && waveProgress < 0.995f) {
-                        val baseRadius = size.minDimension * 0.42f
-                        val waveRadius = baseRadius + size.minDimension * 0.14f * waveProgress
-                        val waveAlpha = (1f - waveProgress) * 0.48f
-                        drawCircle(
-                            color = activeAccent.copy(alpha = waveAlpha),
-                            radius = waveRadius,
-                            center = center,
-                            style = Stroke(width = (3.5.dp.toPx() * (1f - waveProgress * 0.5f)))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                when {
+                    isWideBanner -> {
+                        WidePomodoroBannerContent(
+                            state = state,
+                            todayStats = todayStats,
+                            statusText = statusText,
+                            primaryButtonLabel = primaryButtonLabel,
+                            displayProgress = displayProgress,
+                            activeAccent = activeAccent,
+                            haloAlpha = haloAlpha,
+                            completionWaveProgress = completionWave.value,
+                            showInlineTaskPill = showInlineTaskPill,
+                            compactVertical = compactLayout,
+                            onTimerClick = {
+                                if (state.mode != PomodoroMode.STOPWATCH) {
+                                    showQuickDurationDialog = true
+                                }
+                            },
+                            onTaskClick = { showTaskSelectDialog = true },
+                            onToggleStartPause = onToggleStartPause,
+                            onReset = onReset,
+                            onSkipPhase = onSkipPhase,
+                            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+                            onEnterPureFullscreen = onEnterPureFullscreen
                         )
                     }
 
-                    // 底层轨道圆环
-                    drawArc(
-                        color = trackColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-
-                    // 激活进度弧
-                    val sweep = if (state.mode == PomodoroMode.STOPWATCH && state.displaySeconds == 0) {
-                        0f
-                    } else {
-                        360f * state.progress
+                    !isUltraNarrow -> {
+                        CompactPomodoroBannerContent(
+                            state = state,
+                            todayStats = todayStats,
+                            statusText = statusText,
+                            primaryButtonLabel = primaryButtonLabel,
+                            displayProgress = displayProgress,
+                            activeAccent = activeAccent,
+                            haloAlpha = haloAlpha,
+                            completionWaveProgress = completionWave.value,
+                            onTimerClick = {
+                                if (state.mode != PomodoroMode.STOPWATCH) {
+                                    showQuickDurationDialog = true
+                                }
+                            },
+                            onTaskClick = { showTaskSelectDialog = true },
+                            onToggleStartPause = onToggleStartPause,
+                            onReset = onReset,
+                            onSkipPhase = onSkipPhase,
+                            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+                            onEnterPureFullscreen = onEnterPureFullscreen
+                        )
                     }
-                    if (sweep > 0f) {
-                        drawArc(
-                            color = activeAccent,
-                            startAngle = -90f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+
+                    else -> {
+                        UltraNarrowPomodoroBannerContent(
+                            state = state,
+                            statusText = statusText,
+                            primaryButtonLabel = primaryButtonLabel,
+                            displayProgress = displayProgress,
+                            activeAccent = activeAccent,
+                            haloAlpha = haloAlpha,
+                            completionWaveProgress = completionWave.value,
+                            onTimerClick = {
+                                if (state.mode != PomodoroMode.STOPWATCH) {
+                                    showQuickDurationDialog = true
+                                }
+                            },
+                            onTaskClick = { showTaskSelectDialog = true },
+                            onToggleStartPause = onToggleStartPause,
+                            onReset = onReset,
+                            onSkipPhase = onSkipPhase,
+                            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+                            onEnterPureFullscreen = onEnterPureFullscreen
                         )
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(enabled = state.mode != PomodoroMode.STOPWATCH) {
-                            showQuickDurationDialog = true
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = state.formattedTime,
-                        style = PomodoroTimerTextStyle.copy(
-                            fontSize = timerFontSize,
-                            lineHeight = timerLineHeight
-                        ),
-                        color = deskColors.textPrimary,
-                        maxLines = 1
-                    )
-                    if (!compactLayout) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                    }
-                    Text(
-                        text = if (state.mode != PomodoroMode.STOPWATCH) "轻点调整时长" else "不限时正计时",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = deskColors.textSecondary.copy(alpha = 0.78f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(if (compactLayout) 6.dp else 8.dp))
-
-            // 3. 当前绑定专注任务胶囊（点击呼出快捷任务选择弹窗）
-            Surface(
-                onClick = { showTaskSelectDialog = true },
-                shape = RoundedCornerShape(16.dp),
-                color = if (state.activeTaskTitle != null) {
-                    activeAccent.copy(alpha = 0.15f)
-                } else {
-                    deskColors.surfaceCardElevated.copy(alpha = 0.72f)
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (state.activeTaskTitle != null) {
-                        activeAccent.copy(alpha = 0.42f)
-                    } else {
-                        deskColors.cardBorder.copy(alpha = 0.8f)
-                    }
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.TaskAlt,
-                        contentDescription = null,
-                        tint = if (state.activeTaskTitle != null) activeAccent else deskColors.textSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = state.activeTaskTitle ?: "自由专注",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.activeTaskTitle != null) deskColors.textPrimary else deskColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 220.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
-                        contentDescription = "切换绑定任务",
-                        tint = deskColors.textSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(if (compactLayout) 8.dp else 14.dp))
-
-            // 4. 底部紧凑操作胶囊行：开始/暂停 · 重置 · 跳过/结束记录 · 纯净全屏
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 6.dp else 8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onToggleStartPause,
-                    modifier = Modifier.height(if (compactLayout) 36.dp else 40.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = activeAccent,
-                        contentColor = deskColors.onPrimaryAccent
-                    )
-                ) {
-                    Icon(
-                        imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = when {
-                            state.isRunning -> "暂停"
-                            state.mode == PomodoroMode.STOPWATCH && state.displaySeconds > 0 -> "继续"
-                            state.mode == PomodoroMode.STOPWATCH -> if (compactLayout) "开始" else "开始计时"
-                            state.mode.isBreak -> if (compactLayout) "休息" else "开始休息"
-                            else -> if (compactLayout) "专注" else "开始专注"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1
-                    )
-                }
-
-                DeskActionPill(
-                    icon = Icons.Rounded.Refresh,
-                    label = if (compactLayout) "" else "重置",
-                    onClick = onReset
-                )
-
-                if (state.mode == PomodoroMode.STOPWATCH) {
-                    DeskActionPill(
-                        icon = Icons.Rounded.Check,
-                        label = if (compactLayout) "记录" else "结束记录",
-                        enabled = state.canRecordStopwatch,
-                        highlighted = state.canRecordStopwatch,
-                        highlightColor = deskColors.secondaryAccent,
-                        onClick = onFinishStopwatchAndRecord
-                    )
-                } else {
-                    DeskActionPill(
-                        icon = Icons.Rounded.SkipNext,
-                        label = if (compactLayout) "" else "跳过",
-                        onClick = onSkipPhase
-                    )
-                }
-
-                DeskActionPill(
-                    icon = Icons.Rounded.Fullscreen,
-                    label = if (compactLayout) "" else "纯净全屏",
-                    onClick = onEnterPureFullscreen
+                // 底部贴合卡片边缘的细暖色进度条
+                BannerProgressBar(
+                    progress = displayProgress,
+                    activeAccent = activeAccent
                 )
             }
-
-            Spacer(modifier = Modifier.height(if (compactLayout) 8.dp else 12.dp))
-
-            // 5. 最底部极简今日专注统计行
-            Text(
-                text = "今日已专注：${todayStats.completedPomodoros} 轮 (${todayStats.totalFocusMinutes} 分钟)",
-                style = TabularNumberTextStyle.copy(
-                    fontSize = MaterialTheme.typography.labelSmall.fontSize
-                ),
-                color = deskColors.textSecondary,
-                maxLines = 1
-            )
         }
     }
 
@@ -474,10 +318,767 @@ fun DeskPomodoroWidget(
 }
 
 @Composable
+private fun WidePomodoroBannerContent(
+    state: PomodoroTimerState,
+    todayStats: TodayFocusStats,
+    statusText: String,
+    primaryButtonLabel: String,
+    displayProgress: Float,
+    activeAccent: Color,
+    haloAlpha: Float,
+    completionWaveProgress: Float,
+    showInlineTaskPill: Boolean,
+    compactVertical: Boolean,
+    onTimerClick: () -> Unit,
+    onTaskClick: () -> Unit,
+    onToggleStartPause: () -> Unit,
+    onReset: () -> Unit,
+    onSkipPhase: () -> Unit,
+    onFinishStopwatchAndRecord: () -> Unit,
+    onEnterPureFullscreen: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val hasHours = state.formattedTime.length > 5
+    val timerFontSize = when {
+        showInlineTaskPill && hasHours -> 25.sp
+        showInlineTaskPill -> 32.sp
+        hasHours -> 24.sp
+        else -> 30.sp
+    }
+    val timerLineHeight = when {
+        showInlineTaskPill && hasHours -> 30.sp
+        showInlineTaskPill -> 36.sp
+        hasHours -> 28.sp
+        else -> 34.sp
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = 16.dp,
+                vertical = if (compactVertical) 9.dp else 11.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 左侧区：呼吸进度圆环 + 阶段标签 / 4 轮番茄点 + 今日统计
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CompactProgressRing(
+                mode = state.mode,
+                progress = displayProgress,
+                activeAccent = activeAccent,
+                haloAlpha = haloAlpha,
+                completionWaveProgress = completionWaveProgress,
+                ringSize = 46.dp,
+                strokeWidth = 4.dp
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                color = if (state.isRunning) activeAccent else deskColors.textSecondary.copy(alpha = 0.55f),
+                                shape = CircleShape
+                            )
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = deskColors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    PomodoroRoundDots(
+                        completedInCycle = state.completedFocusInCycle,
+                        mode = state.mode,
+                        activeAccent = activeAccent
+                    )
+                }
+
+                Text(
+                    text = "今日 ${todayStats.completedPomodoros} 轮 · ${todayStats.totalFocusMinutes} 分钟",
+                    style = TabularNumberTextStyle.copy(
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+                    ),
+                    color = deskColors.textSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        // 中间区：醒目等宽倒计时（点击调整时长）+ 任务绑定胶囊
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            if (showInlineTaskPill) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                ) {
+                    ClickableTimerDisplay(
+                        formattedTime = state.formattedTime,
+                        fontSize = timerFontSize,
+                        lineHeight = timerLineHeight,
+                        clickable = state.mode != PomodoroMode.STOPWATCH,
+                        onClick = onTimerClick
+                    )
+
+                    TaskBindingPill(
+                        title = state.activeTaskTitle,
+                        activeAccent = activeAccent,
+                        maxTextWidth = 112.dp,
+                        slim = false,
+                        onClick = onTaskClick,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    ClickableTimerDisplay(
+                        formattedTime = state.formattedTime,
+                        fontSize = timerFontSize,
+                        lineHeight = timerLineHeight,
+                        clickable = state.mode != PomodoroMode.STOPWATCH,
+                        onClick = onTimerClick
+                    )
+
+                    TaskBindingPill(
+                        title = state.activeTaskTitle,
+                        activeAccent = activeAccent,
+                        maxTextWidth = 132.dp,
+                        slim = true,
+                        onClick = onTaskClick
+                    )
+                }
+            }
+        }
+
+        // 右侧区：开始/暂停暖色主按钮 + 重置 + 跳过/结束记录 + 纯净全屏
+        BannerActionControls(
+            mode = state.mode,
+            isRunning = state.isRunning,
+            canRecordStopwatch = state.canRecordStopwatch,
+            primaryButtonLabel = primaryButtonLabel,
+            activeAccent = activeAccent,
+            buttonHeight = 36.dp,
+            iconButtonSize = 34.dp,
+            spacing = 6.dp,
+            horizontalPadding = 13.dp,
+            onToggleStartPause = onToggleStartPause,
+            onReset = onReset,
+            onSkipPhase = onSkipPhase,
+            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+            onEnterPureFullscreen = onEnterPureFullscreen
+        )
+    }
+}
+
+@Composable
+private fun CompactPomodoroBannerContent(
+    state: PomodoroTimerState,
+    todayStats: TodayFocusStats,
+    statusText: String,
+    primaryButtonLabel: String,
+    displayProgress: Float,
+    activeAccent: Color,
+    haloAlpha: Float,
+    completionWaveProgress: Float,
+    onTimerClick: () -> Unit,
+    onTaskClick: () -> Unit,
+    onToggleStartPause: () -> Unit,
+    onReset: () -> Unit,
+    onSkipPhase: () -> Unit,
+    onFinishStopwatchAndRecord: () -> Unit,
+    onEnterPureFullscreen: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val hasHours = state.formattedTime.length > 5
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 第一行：紧凑进度圆环 + 状态与 4 轮进度点 + 右侧等宽倒计时
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CompactProgressRing(
+                mode = state.mode,
+                progress = displayProgress,
+                activeAccent = activeAccent,
+                haloAlpha = haloAlpha,
+                completionWaveProgress = completionWaveProgress,
+                ringSize = 40.dp,
+                strokeWidth = 3.5.dp
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                color = if (state.isRunning) activeAccent else deskColors.textSecondary.copy(alpha = 0.55f),
+                                shape = CircleShape
+                            )
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = deskColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    PomodoroRoundDots(
+                        completedInCycle = state.completedFocusInCycle,
+                        mode = state.mode,
+                        activeAccent = activeAccent
+                    )
+                }
+
+                Text(
+                    text = "今日 ${todayStats.completedPomodoros} 轮 · ${todayStats.totalFocusMinutes} 分钟",
+                    style = TabularNumberTextStyle.copy(
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+                    ),
+                    color = deskColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            ClickableTimerDisplay(
+                formattedTime = state.formattedTime,
+                fontSize = if (hasHours) 22.sp else 28.sp,
+                lineHeight = if (hasHours) 26.sp else 32.sp,
+                clickable = state.mode != PomodoroMode.STOPWATCH,
+                onClick = onTimerClick
+            )
+        }
+
+        // 第二行：任务绑定胶囊 + 紧凑操作按钮组
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TaskBindingPill(
+                title = state.activeTaskTitle,
+                activeAccent = activeAccent,
+                maxTextWidth = 180.dp,
+                slim = true,
+                onClick = onTaskClick,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            BannerActionControls(
+                mode = state.mode,
+                isRunning = state.isRunning,
+                canRecordStopwatch = state.canRecordStopwatch,
+                primaryButtonLabel = primaryButtonLabel,
+                activeAccent = activeAccent,
+                buttonHeight = 34.dp,
+                iconButtonSize = 32.dp,
+                spacing = 5.dp,
+                horizontalPadding = 11.dp,
+                onToggleStartPause = onToggleStartPause,
+                onReset = onReset,
+                onSkipPhase = onSkipPhase,
+                onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+                onEnterPureFullscreen = onEnterPureFullscreen
+            )
+        }
+    }
+}
+
+@Composable
+private fun UltraNarrowPomodoroBannerContent(
+    state: PomodoroTimerState,
+    statusText: String,
+    primaryButtonLabel: String,
+    displayProgress: Float,
+    activeAccent: Color,
+    haloAlpha: Float,
+    completionWaveProgress: Float,
+    onTimerClick: () -> Unit,
+    onTaskClick: () -> Unit,
+    onToggleStartPause: () -> Unit,
+    onReset: () -> Unit,
+    onSkipPhase: () -> Unit,
+    onFinishStopwatchAndRecord: () -> Unit,
+    onEnterPureFullscreen: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val hasHours = state.formattedTime.length > 5
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        // 第一行：紧凑进度圆环 + 阶段与轮次点 + 等宽倒计时
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                CompactProgressRing(
+                    mode = state.mode,
+                    progress = displayProgress,
+                    activeAccent = activeAccent,
+                    haloAlpha = haloAlpha,
+                    completionWaveProgress = completionWaveProgress,
+                    ringSize = 34.dp,
+                    strokeWidth = 3.dp
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = deskColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    PomodoroRoundDots(
+                        completedInCycle = state.completedFocusInCycle,
+                        mode = state.mode,
+                        activeAccent = activeAccent
+                    )
+                }
+            }
+
+            ClickableTimerDisplay(
+                formattedTime = state.formattedTime,
+                fontSize = if (hasHours) 19.sp else 24.sp,
+                lineHeight = if (hasHours) 23.sp else 28.sp,
+                clickable = state.mode != PomodoroMode.STOPWATCH,
+                onClick = onTimerClick
+            )
+        }
+
+        // 第二行：居中任务绑定胶囊
+        TaskBindingPill(
+            title = state.activeTaskTitle,
+            activeAccent = activeAccent,
+            maxTextWidth = 200.dp,
+            slim = true,
+            onClick = onTaskClick
+        )
+
+        // 第三行：居中操作按钮组
+        BannerActionControls(
+            mode = state.mode,
+            isRunning = state.isRunning,
+            canRecordStopwatch = state.canRecordStopwatch,
+            primaryButtonLabel = primaryButtonLabel,
+            activeAccent = activeAccent,
+            buttonHeight = 32.dp,
+            iconButtonSize = 30.dp,
+            spacing = 5.dp,
+            horizontalPadding = 10.dp,
+            onToggleStartPause = onToggleStartPause,
+            onReset = onReset,
+            onSkipPhase = onSkipPhase,
+            onFinishStopwatchAndRecord = onFinishStopwatchAndRecord,
+            onEnterPureFullscreen = onEnterPureFullscreen
+        )
+    }
+}
+
+@Composable
+private fun CompactProgressRing(
+    mode: PomodoroMode,
+    progress: Float,
+    activeAccent: Color,
+    haloAlpha: Float,
+    completionWaveProgress: Float,
+    ringSize: Dp,
+    strokeWidth: Dp
+) {
+    val deskColors = CozyDeskTheme.colors
+    val modeIcon = when (mode) {
+        PomodoroMode.FOCUS -> Icons.AutoMirrored.Rounded.MenuBook
+        PomodoroMode.SHORT_BREAK -> Icons.Rounded.Coffee
+        PomodoroMode.LONG_BREAK -> Icons.Rounded.Spa
+        PomodoroMode.STOPWATCH -> Icons.Rounded.Timer
+    }
+
+    Box(
+        modifier = Modifier.size(ringSize),
+        contentAlignment = Alignment.Center
+    ) {
+        val trackColor = deskColors.trackInactive
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = strokeWidth.toPx()
+            val inset = strokePx / 2f + 2.dp.toPx()
+            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+            val topLeft = Offset(inset, inset)
+
+            // 运行态柔和呼吸微光
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        activeAccent.copy(alpha = haloAlpha),
+                        activeAccent.copy(alpha = haloAlpha * 0.25f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = size.minDimension * 0.62f
+                )
+            )
+
+            // 阶段完成柔和扩散光波
+            if (completionWaveProgress > 0.005f && completionWaveProgress < 0.995f) {
+                val baseRadius = size.minDimension * 0.40f
+                val waveRadius = baseRadius + size.minDimension * 0.48f * completionWaveProgress
+                val waveAlpha = (1f - completionWaveProgress) * 0.50f
+                drawCircle(
+                    color = activeAccent.copy(alpha = waveAlpha),
+                    radius = waveRadius,
+                    center = center,
+                    style = Stroke(width = 2.8.dp.toPx() * (1f - completionWaveProgress * 0.5f))
+                )
+            }
+
+            // 底层轨道圆环
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+
+            // 激活进度弧
+            val sweep = 360f * progress.coerceIn(0f, 1f)
+            if (sweep > 0f) {
+                drawArc(
+                    color = activeAccent,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        Icon(
+            imageVector = modeIcon,
+            contentDescription = mode.phaseTitle,
+            tint = activeAccent,
+            modifier = Modifier.size(ringSize * 0.42f)
+        )
+    }
+}
+
+@Composable
+private fun PomodoroRoundDots(
+    completedInCycle: Int,
+    mode: PomodoroMode,
+    activeAccent: Color
+) {
+    val deskColors = CozyDeskTheme.colors
+    val filledCount = (completedInCycle.coerceAtLeast(0)) % 4
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+    ) {
+        repeat(4) { idx ->
+            val isCompleted = idx < filledCount
+            val isCurrent = idx == filledCount && mode == PomodoroMode.FOCUS
+            Box(
+                modifier = Modifier
+                    .size(width = if (isCurrent) 9.dp else 6.dp, height = 6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            isCompleted -> activeAccent
+                            isCurrent -> activeAccent.copy(alpha = 0.28f)
+                            else -> deskColors.trackInactive
+                        }
+                    )
+                    .then(
+                        if (isCurrent) {
+                            Modifier.border(1.dp, activeAccent.copy(alpha = 0.72f), CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClickableTimerDisplay(
+    formattedTime: String,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    clickable: Boolean,
+    onClick: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = clickable, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = formattedTime,
+            style = PomodoroTimerTextStyle.copy(
+                fontSize = fontSize,
+                lineHeight = lineHeight
+            ),
+            color = deskColors.textPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun TaskBindingPill(
+    title: String?,
+    activeAccent: Color,
+    maxTextWidth: Dp,
+    slim: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = if (title != null) {
+            activeAccent.copy(alpha = 0.14f)
+        } else {
+            deskColors.surfaceCardElevated.copy(alpha = 0.72f)
+        },
+        border = BorderStroke(
+            1.dp,
+            if (title != null) {
+                activeAccent.copy(alpha = 0.42f)
+            } else {
+                deskColors.cardBorder.copy(alpha = 0.8f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (slim) 8.dp else 10.dp,
+                vertical = if (slim) 4.dp else 5.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.TaskAlt,
+                contentDescription = null,
+                tint = if (title != null) activeAccent else deskColors.textSecondary,
+                modifier = Modifier.size(if (slim) 13.dp else 14.dp)
+            )
+            Text(
+                text = title ?: "自由专注",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (title != null) deskColors.textPrimary else deskColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = maxTextWidth)
+            )
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = "切换绑定任务",
+                tint = deskColors.textSecondary,
+                modifier = Modifier.size(if (slim) 13.dp else 14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BannerActionControls(
+    mode: PomodoroMode,
+    isRunning: Boolean,
+    canRecordStopwatch: Boolean,
+    primaryButtonLabel: String,
+    activeAccent: Color,
+    buttonHeight: Dp,
+    iconButtonSize: Dp,
+    spacing: Dp,
+    horizontalPadding: Dp,
+    onToggleStartPause: () -> Unit,
+    onReset: () -> Unit,
+    onSkipPhase: () -> Unit,
+    onFinishStopwatchAndRecord: () -> Unit,
+    onEnterPureFullscreen: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing)
+    ) {
+        Button(
+            onClick = onToggleStartPause,
+            modifier = Modifier.height(buttonHeight),
+            shape = RoundedCornerShape(buttonHeight / 2f),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = activeAccent,
+                contentColor = deskColors.onPrimaryAccent
+            )
+        ) {
+            Icon(
+                imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = primaryButtonLabel,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = primaryButtonLabel,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        DeskIconActionCircle(
+            icon = Icons.Rounded.Refresh,
+            contentDescription = "重置",
+            size = iconButtonSize,
+            onClick = onReset
+        )
+
+        if (mode == PomodoroMode.STOPWATCH) {
+            DeskActionPill(
+                icon = Icons.Rounded.Check,
+                label = "记录",
+                height = iconButtonSize,
+                enabled = canRecordStopwatch,
+                highlighted = canRecordStopwatch,
+                highlightColor = deskColors.secondaryAccent,
+                onClick = onFinishStopwatchAndRecord
+            )
+        } else {
+            DeskIconActionCircle(
+                icon = Icons.Rounded.SkipNext,
+                contentDescription = "跳过",
+                size = iconButtonSize,
+                onClick = onSkipPhase
+            )
+        }
+
+        DeskIconActionCircle(
+            icon = Icons.Rounded.Fullscreen,
+            contentDescription = "纯净全屏",
+            size = iconButtonSize,
+            onClick = onEnterPureFullscreen
+        )
+    }
+}
+
+@Composable
+private fun DeskIconActionCircle(
+    icon: ImageVector,
+    contentDescription: String,
+    size: Dp,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        color = deskColors.surfaceCardElevated.copy(alpha = if (enabled) 0.72f else 0.40f),
+        border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = if (enabled) 1f else 0.45f))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.48f),
+                modifier = Modifier.size(size * 0.50f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BannerProgressBar(
+    progress: Float,
+    activeAccent: Color
+) {
+    val deskColors = CozyDeskTheme.colors
+    val safeProgress = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .background(deskColors.trackInactive.copy(alpha = 0.52f))
+    ) {
+        if (safeProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(safeProgress)
+                    .background(activeAccent.copy(alpha = 0.88f))
+            )
+        }
+    }
+}
+
+@Composable
 private fun DeskActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    height: Dp = 34.dp,
     enabled: Boolean = true,
     highlighted: Boolean = false,
     highlightColor: Color = CozyDeskTheme.colors.primaryAccent
@@ -502,21 +1103,21 @@ private fun DeskActionPill(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.height(if (label.isEmpty()) 36.dp else 40.dp),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.height(height),
+        shape = RoundedCornerShape(height / 2f),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (label.isEmpty()) 10.dp else 11.dp),
+            modifier = Modifier.padding(horizontal = if (label.isEmpty()) 9.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (label.isEmpty()) 0.dp else 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (label.isEmpty()) 0.dp else 3.dp)
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label.ifBlank { "操作" },
+                contentDescription = if (label == "记录") "结束记录" else label.ifBlank { "操作" },
                 tint = contentTint,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             if (label.isNotEmpty()) {
                 Text(
