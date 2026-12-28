@@ -167,10 +167,10 @@ fun WorkspaceScreen(
                         ) { destination ->
                             when (destination) {
                                 WorkspaceDestination.FOCUS_SPACE -> {
-                                    // 专注空间：上方大面积留白展示窗景，书桌番茄钟锚定于底部木桌中央
+                                    // 专注空间：番茄钟横幅置顶居中紧随顶栏之下，将下方书房窗景与木桌完整留白展现
                                     Box(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.BottomCenter
+                                        contentAlignment = Alignment.TopCenter
                                     ) {
                                         DeskPomodoroWidget(
                                             state = uiState.pomodoro,
@@ -183,8 +183,7 @@ fun WorkspaceScreen(
                                             onFinishStopwatchAndRecord = actions.onFinishStopwatchAndRecord,
                                             onSetQuickDuration = actions.onSetQuickTimerDuration,
                                             onSelectActiveTask = actions.onSelectActiveTask,
-                                            onEnterPureFullscreen = actions.onEnterPureFullscreen,
-                                            modifier = Modifier.padding(bottom = if (isCompactWindow) 2.dp else 4.dp)
+                                            onEnterPureFullscreen = actions.onEnterPureFullscreen
                                         )
                                     }
                                 }
@@ -425,14 +424,31 @@ fun WorkspaceScreen(
             )
         }
 
-        // Layer 5: 非侵入式顶部提示胶囊（自动淡出 / 点击立即关闭）
+        // Layer 5: 非侵入式顶部提示胶囊（专注空间自动避让顶部番茄钟横幅，自动淡出 / 点击立即关闭）
+        val estimatedCentralWidth = maxWidth - (outerPadding * 2) -
+            (if (effectiveNavRailCollapsed) 52.dp else 180.dp) - columnSpacing -
+            (if (!useModalMusicDrawer && uiState.isMusicDrawerOpen) sideDrawerWidth + columnSpacing else 0.dp)
+        val noticeTopPadding = when {
+            uiState.isPureFullscreen -> 22.dp
+            uiState.destination == WorkspaceDestination.FOCUS_SPACE -> {
+                val topBarBottom = outerPadding + 44.dp + if (isCompactWindow) 8.dp else 12.dp
+                val estimatedBannerHeight = when {
+                    estimatedCentralWidth >= 700.dp -> 78.dp
+                    estimatedCentralWidth >= 600.dp -> 96.dp
+                    estimatedCentralWidth >= 360.dp -> 114.dp
+                    else -> 142.dp
+                }
+                topBarBottom + estimatedBannerHeight + 10.dp
+            }
+            else -> 72.dp
+        }
         AnimatedVisibility(
             visible = bannerMessage != null,
             enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 2 },
             exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = if (uiState.isPureFullscreen) 22.dp else 72.dp)
+                .padding(top = noticeTopPadding)
         ) {
             val message = bannerMessage ?: return@AnimatedVisibility
             NoticeBannerPill(
