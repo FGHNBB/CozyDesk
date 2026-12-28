@@ -1,5 +1,6 @@
 package com.cozydesk.app.ui.workspace
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -7,7 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.cozydesk.app.core.audio.MusicPlayerController
 import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.di.AppContainer
+import com.cozydesk.app.core.diagnostics.DiagnosticsHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
+import com.cozydesk.app.data.repository.BackupRepository
+import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
@@ -16,7 +20,13 @@ import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.BackupRestoreMode
+import com.cozydesk.app.domain.model.CheckInMood
+import com.cozydesk.app.domain.model.CheckInStats
+import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.DiagnosticsReport
+import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseAccountState
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
@@ -24,11 +34,14 @@ import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.QrLoginState
+import com.cozydesk.app.domain.model.RecentCheckInRecord
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WorkspaceDestination
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,14 +55,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 工作台核心 ViewModel（Phase 4：融合 Room/DataStore + 防漂移番茄钟 + Media3 双源书桌音乐 + 网易云直连 + 6 路白噪音混音）。
+ * 工作台核心 ViewModel（融合 Room/DataStore + 防漂移番茄钟 + Media3 双源书桌音乐 + 网易云直连 + 6 路白噪音 + 签到热力图与本地脱敏备份）。
  */
 class WorkspaceViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     private val taskRepository: TaskRepository,
     private val focusSessionRepository: FocusSessionRepository,
+    private val checkInRepository: CheckInRepository,
+    private val backupRepository: BackupRepository,
     private val pomodoroEngine: PomodoroTimerEngine,
     private val localMusicRepository: LocalMusicRepository,
     private val neteaseRepository: NeteaseRepository,
@@ -63,7 +79,18 @@ class WorkspaceViewModel(
         val isPureFullscreen: Boolean = false,
         val isQuickPlannerOverlayOpen: Boolean = false,
         val isScanningMusic: Boolean = false,
+        val isBackupBusy: Boolean = false,
+        val backupStatusMessage: String? = null,
         val bannerMessage: String? = null
+    )
+
+    private data class InsightsUiSlice(
+        val checkInStats: CheckInStats = CheckInStats(),
+        val todayCheckIn: DailyCheckIn? = null,
+        val allCheckIns: List<DailyCheckIn> = emptyList(),
+        val heatmapCells: List<HeatmapCell> = emptyList(),
+        val recentCheckIns: List<RecentCheckInRecord> = emptyList(),
+        val weeklyFocusMinutes: Int = 0
     )
 
     private val transientState = MutableStateFlow(TransientUiState())
@@ -85,6 +112,30 @@ class WorkspaceViewModel(
         Triple(tasks, stats, timerState)
     }
 
+    private val checkInCoreFlow = combine(
+        checkInRepository.observeStats(),
+        checkInRepository.observeTodayCheckIn(),
+        checkInRepository.observeAllCheckIns()
+    ) { stats, todayCheckIn, allCheckIns ->
+        Triple(stats, todayCheckIn, allCheckIns)
+    }
+
+    private val insightsDataFlow = combine(
+        checkInCoreFlow,
+        checkInRepository.observeHeatmap365(),
+        checkInRepository.observeRecentRecords(),
+        focusSessionRepository.observeWeeklyFocusMinutes()
+    ) { (stats, todayCheckIn, allCheckIns), heatmapCells, recentCheckIns, weeklyFocusMinutes ->
+        InsightsUiSlice(
+            checkInStats = stats,
+            todayCheckIn = todayCheckIn,
+            allCheckIns = allCheckIns,
+            heatmapCells = heatmapCells,
+            recentCheckIns = recentCheckIns,
+            weeklyFocusMinutes = weeklyFocusMinutes
+        )
+    }
+
     private val audioStateFlow = combine(
         musicPlayerController.state,
         whiteNoiseMixerEngine.state
@@ -92,13 +143,20 @@ class WorkspaceViewModel(
         musicState to whiteNoiseState
     }
 
+    private val overlayAndNeteaseFlow = combine(
+        neteaseUiState,
+        transientState
+    ) { neteaseState, transient ->
+        neteaseState to transient
+    }
+
     val uiState: StateFlow<WorkspaceUiState> = combine(
         preferencesRepository.preferencesFlow,
         deskDataFlow,
+        insightsDataFlow,
         audioStateFlow,
-        neteaseUiState,
-        transientState
-    ) { prefs, (tasks, stats, timerState), (musicState, whiteNoiseState), neteaseState, transient ->
+        overlayAndNeteaseFlow
+    ) { prefs, (tasks, stats, timerState), insights, (musicState, whiteNoiseState), (neteaseState, transient) ->
         WorkspaceUiState(
             preferences = prefs,
             destination = transient.destination,
@@ -110,6 +168,14 @@ class WorkspaceViewModel(
             musicState = musicState,
             whiteNoiseState = whiteNoiseState,
             neteaseState = neteaseState,
+            checkInStats = insights.checkInStats,
+            todayCheckIn = insights.todayCheckIn,
+            allCheckIns = insights.allCheckIns,
+            heatmapCells = insights.heatmapCells,
+            recentCheckIns = insights.recentCheckIns,
+            weeklyFocusMinutes = insights.weeklyFocusMinutes,
+            isBackupBusy = transient.isBackupBusy,
+            backupStatusMessage = transient.backupStatusMessage,
             bannerMessage = transient.bannerMessage
         )
     }.stateIn(
@@ -1013,6 +1079,112 @@ class WorkspaceViewModel(
         }
     }
 
+    // === 签到打卡、本地 JSON 备份与脱敏诊断（Phase 6）===
+
+    fun showBannerMessage(message: String) {
+        showNotice(message)
+    }
+
+    fun updateBackupStatusMessage(message: String?) {
+        transientState.update { it.copy(backupStatusMessage = message) }
+    }
+
+    fun saveDailyCheckIn(mood: CheckInMood, note: String) {
+        val wasCheckedInToday = uiState.value.todayCheckIn != null
+        viewModelScope.launch {
+            runCatching {
+                checkInRepository.saveCheckIn(mood = mood, note = note)
+            }.onSuccess {
+                val message = if (wasCheckedInToday) {
+                    "今日签到已更新（${mood.emoji} ${mood.label}）"
+                } else {
+                    "今日签到完成（${mood.emoji} ${mood.label}）"
+                }
+                showBannerMessage(message)
+            }.onFailure { error ->
+                showBannerMessage(
+                    error.message?.takeIf { it.isNotBlank() } ?: "保存签到记录失败，请重试"
+                )
+            }
+        }
+    }
+
+    suspend fun exportBackupJson(appVersionName: String): Result<String> {
+        if (transientState.value.isBackupBusy) {
+            return Result.failure(IllegalStateException("备份任务正在进行中，请稍候"))
+        }
+        transientState.update { it.copy(isBackupBusy = true) }
+        return try {
+            val rawJson = withContext(Dispatchers.IO) {
+                backupRepository.exportBackupJson(appVersionName = appVersionName)
+            }
+            val msg = "已导出脱敏 JSON 备份（不含网易云 Cookie 与壁纸路径）"
+            transientState.update { it.copy(backupStatusMessage = msg) }
+            showBannerMessage(msg)
+            Result.success(rawJson)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = "导出备份失败：${e.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
+            transientState.update { it.copy(backupStatusMessage = msg) }
+            showBannerMessage(msg)
+            Result.failure(e)
+        } finally {
+            transientState.update { it.copy(isBackupBusy = false) }
+        }
+    }
+
+    fun importBackupJson(rawJson: String, mode: BackupRestoreMode) {
+        if (transientState.value.isBackupBusy) {
+            showBannerMessage("备份任务正在进行中，请稍候")
+            return
+        }
+        viewModelScope.launch {
+            transientState.update { it.copy(isBackupBusy = true) }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    backupRepository.importBackupJson(rawJson = rawJson, mode = mode)
+                }
+                result.onSuccess { restoreResult ->
+                    val updatedPrefs = preferencesRepository.preferencesFlow.first()
+                    musicPlayerController.setVolume(updatedPrefs.musicVolume)
+                    whiteNoiseMixerEngine.restoreState(
+                        enabledIds = updatedPrefs.enabledWhiteNoises,
+                        volumes = updatedPrefs.whiteNoiseVolumes,
+                        masterVolume = updatedPrefs.whiteNoiseMasterVolume
+                    )
+                    val msg = restoreResult.summaryMessage.ifBlank {
+                        "已通过${mode.label}恢复 ${restoreResult.totalImportedCount} 条数据"
+                    }
+                    transientState.update { it.copy(backupStatusMessage = msg) }
+                    showBannerMessage(msg)
+                }.onFailure { error ->
+                    val msg = error.message?.takeIf { it.isNotBlank() } ?: "导入备份失败"
+                    transientState.update { it.copy(backupStatusMessage = msg) }
+                    showBannerMessage(msg)
+                }
+            } finally {
+                transientState.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
+    fun buildDiagnosticsReport(
+        context: Context,
+        windowWidthDp: Int,
+        windowHeightDp: Int
+    ): DiagnosticsReport {
+        val current = uiState.value
+        val snapshot = DiagnosticsHelper.collectSnapshot(
+            context = context,
+            preferences = current.preferences,
+            windowWidthDp = windowWidthDp,
+            windowHeightDp = windowHeightDp,
+            musicPlayerState = current.musicState
+        )
+        return DiagnosticsHelper.buildDiagnosticsReport(snapshot)
+    }
+
     override fun onCleared() {
         super.onCleared()
         stopNeteaseQrPolling()
@@ -1044,6 +1216,8 @@ class WorkspaceViewModel(
                     preferencesRepository = container.userPreferencesRepository,
                     taskRepository = container.taskRepository,
                     focusSessionRepository = container.focusSessionRepository,
+                    checkInRepository = container.checkInRepository,
+                    backupRepository = container.backupRepository,
                     pomodoroEngine = container.pomodoroEngine,
                     localMusicRepository = container.localMusicRepository,
                     neteaseRepository = container.neteaseRepository,

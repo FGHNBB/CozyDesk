@@ -7,6 +7,8 @@ import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
 import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
+import com.cozydesk.app.data.repository.BackupRepository
+import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalMusicRepository
@@ -49,6 +51,20 @@ class AppContainer(context: Context) {
 
     val focusSessionRepository: FocusSessionRepository by lazy {
         FocusSessionRepository(database.focusSessionDao())
+    }
+
+    val checkInRepository: CheckInRepository by lazy {
+        CheckInRepository(
+            dailyCheckInDao = database.dailyCheckInDao(),
+            focusSessionDao = database.focusSessionDao()
+        )
+    }
+
+    val backupRepository: BackupRepository by lazy {
+        BackupRepository(
+            database = database,
+            userPreferencesRepository = userPreferencesRepository
+        )
     }
 
     val localMusicRepository: LocalMusicRepository by lazy {

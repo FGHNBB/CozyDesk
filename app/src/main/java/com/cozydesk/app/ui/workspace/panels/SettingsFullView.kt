@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +30,10 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -38,6 +43,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +71,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
+import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
@@ -85,9 +95,12 @@ import kotlin.math.roundToInt
 /**
  * 「设置」一级页面暖色半透面板：
  * 1. 番茄钟默认时长步进器（专注 / 短休 / 长休）；
- * 2. 专注结束反馈与屏幕常亮开关（提示音 / 双脉冲震动 / 常亮）；
- * 3. 本地音乐目录管理（SAF 授权目录列表、重新扫描、移除、导入文件夹/单曲）；
- * 4. 网易云音乐直连配置（扫码登录、音质切换、自动跳过 VIP 试听、公开 UID 与手动 Cookie）。
+ * 2. 专注结束反馈与屏幕常亮开关（提示音 / 双脉冲震动 / 常亮 / 省电静态背景）；
+ * 3. 沉浸场景与自定义壁纸；
+ * 4. 本地音乐目录管理（SAF 授权目录列表、重新扫描、移除、导入文件夹/单曲）；
+ * 5. 网易云音乐直连配置（扫码登录、音质切换、自动跳过 VIP 试听、公开 UID 与手动 Cookie）；
+ * 6. 数据备份与恢复（脱敏 JSON 导出、合并去重/覆盖恢复二次确认导入）；
+ * 7. 问题反馈与诊断（复制脱敏诊断信息、一键打开 GitHub 提 Bug Issue）。
  */
 @Composable
 fun SettingsFullView(
@@ -116,6 +129,12 @@ fun SettingsFullView(
     onSetSkipVipPreview: (Boolean) -> Unit,
     onApplyNeteasePublicUid: (String) -> Unit,
     onApplyNeteaseManualCookie: (String) -> Unit,
+    isBackupBusy: Boolean = false,
+    backupStatusMessage: String? = null,
+    onExportBackupJson: () -> Unit = {},
+    onImportBackupJson: (BackupRestoreMode) -> Unit = {},
+    onCopyDiagnostics: () -> Unit = {},
+    onOpenGitHubBugIssue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -406,7 +425,25 @@ fun SettingsFullView(
 
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
 
-                // 5. Phase 5 只读「场景与音频素材状态」卡片
+                // 5. Phase 6 数据备份与恢复（脱敏 JSON）
+                SettingsBackupRestoreSection(
+                    isBackupBusy = isBackupBusy,
+                    backupStatusMessage = backupStatusMessage,
+                    onExportBackupJson = onExportBackupJson,
+                    onImportBackupJson = onImportBackupJson
+                )
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // 6. Phase 6 问题反馈与诊断
+                SettingsDiagnosticsSection(
+                    onCopyDiagnostics = onCopyDiagnostics,
+                    onOpenGitHubBugIssue = onOpenGitHubBugIssue
+                )
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // 7. Phase 5 只读「场景与音频素材状态」卡片
                 ReadOnlyAssetStatusCard(
                     customWallpaperPath = preferences.customWallpaperPath
                 )
@@ -1462,3 +1499,376 @@ private fun AssetStatusRow(item: AssetStatusItem) {
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsBackupRestoreSection(
+    isBackupBusy: Boolean,
+    backupStatusMessage: String?,
+    onExportBackupJson: () -> Unit,
+    onImportBackupJson: (BackupRestoreMode) -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    var showRestoreDialog by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Backup,
+                contentDescription = null,
+                tint = deskColors.primaryAccent,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = "数据备份与恢复",
+                style = MaterialTheme.typography.titleSmall,
+                color = deskColors.primaryAccent
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = deskColors.surfaceCardElevated.copy(alpha = 0.62f),
+            border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.78f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "导出与恢复本地 JSON 备份，包含学习任务、专注记录、签到心得及非敏感偏好设置。安全说明：备份文件绝不包含网易云 Cookie、账号凭证、本地壁纸路径或文件夹授权隐私。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = deskColors.textSecondary
+                )
+
+                if (!backupStatusMessage.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = deskColors.secondaryAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, deskColors.secondaryAccent.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = backupStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = deskColors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onExportBackupJson,
+                        enabled = !isBackupBusy,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = deskColors.primaryAccent,
+                            contentColor = deskColors.onPrimaryAccent
+                        )
+                    ) {
+                        if (isBackupBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp,
+                                color = deskColors.onPrimaryAccent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Backup,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("导出 JSON 备份", style = MaterialTheme.typography.labelLarge)
+                    }
+
+                    Surface(
+                        onClick = { showRestoreDialog = true },
+                        enabled = !isBackupBusy,
+                        shape = RoundedCornerShape(12.dp),
+                        color = deskColors.surfaceCard,
+                        border = BorderStroke(1.dp, deskColors.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestorePage,
+                                contentDescription = null,
+                                tint = deskColors.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "从 JSON 导入恢复",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = deskColors.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRestoreDialog) {
+        BackupRestoreConfirmDialog(
+            onConfirm = { mode ->
+                showRestoreDialog = false
+                onImportBackupJson(mode)
+            },
+            onDismiss = { showRestoreDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun BackupRestoreConfirmDialog(
+    onConfirm: (BackupRestoreMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    var selectedMode by remember { mutableStateOf(BackupRestoreMode.MERGE_DEDUPLICATE) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.widthIn(min = 320.dp, max = 440.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = deskColors.surfaceCardElevated,
+            border = BorderStroke(1.dp, deskColors.cardBorder),
+            shadowElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "选择备份恢复方式",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = deskColors.textPrimary
+                )
+                Text(
+                    text = "确认恢复策略后，将打开系统文件选择器以选取备份 JSON 文件。网易云账号与本地音乐目录授权不受影响。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = deskColors.textSecondary
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackupRestoreMode.entries.forEach { mode ->
+                        val selected = selectedMode == mode
+                        Surface(
+                            onClick = { selectedMode = mode },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) {
+                                deskColors.primaryAccent.copy(alpha = 0.14f)
+                            } else {
+                                deskColors.surfaceCard.copy(alpha = 0.7f)
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) deskColors.primaryAccent else deskColors.cardBorder
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(18.dp),
+                                    shape = CircleShape,
+                                    color = if (selected) deskColors.primaryAccent else Color.Transparent,
+                                    border = BorderStroke(
+                                        1.5.dp,
+                                        if (selected) deskColors.primaryAccent else deskColors.textSecondary.copy(alpha = 0.6f)
+                                    )
+                                ) {
+                                    if (selected) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Surface(
+                                                modifier = Modifier.size(6.dp),
+                                                shape = CircleShape,
+                                                color = deskColors.onPrimaryAccent
+                                            ) {}
+                                        }
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = deskColors.textPrimary
+                                    )
+                                    Text(
+                                        text = mode.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = deskColors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (selectedMode == BackupRestoreMode.REPLACE_ALL) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = deskColors.primaryAccent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.42f))
+                    ) {
+                        Text(
+                            text = "提示：「覆盖恢复」会先清空现有任务、专注历史与打卡记录，建议提前导出当前备份。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deskColors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("取消", color = deskColors.textSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(selectedMode) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = deskColors.primaryAccent,
+                            contentColor = deskColors.onPrimaryAccent
+                        )
+                    ) {
+                        Text("选择备份文件", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsDiagnosticsSection(
+    onCopyDiagnostics: () -> Unit,
+    onOpenGitHubBugIssue: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BugReport,
+                contentDescription = null,
+                tint = deskColors.primaryAccent,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = "问题反馈与诊断",
+                style = MaterialTheme.typography.titleSmall,
+                color = deskColors.primaryAccent
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = deskColors.surfaceCardElevated.copy(alpha = 0.62f),
+            border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.78f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "诊断报告仅包含版本、系统与窗口尺寸等环境参数，已自动脱敏（不含网易云 Cookie、歌单隐私或壁纸本地路径）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = deskColors.textSecondary
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = onCopyDiagnostics,
+                        shape = RoundedCornerShape(12.dp),
+                        color = deskColors.surfaceCard,
+                        border = BorderStroke(1.dp, deskColors.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = deskColors.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "复制脱敏诊断信息",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = deskColors.textPrimary
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onOpenGitHubBugIssue,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = deskColors.primaryAccent,
+                            contentColor = deskColors.onPrimaryAccent
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BugReport,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("一键打开 GitHub 提 Bug Issue", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -30,17 +30,48 @@
 }
 
 # ------------------------------------------------------------------------------
-# 2. Netease DTOs & Domain Models
+# 2. Netease DTOs & Phase 6 Backup / Insights Serialization DTOs
 # ------------------------------------------------------------------------------
 -keep class com.cozydesk.app.data.remote.netease.** { *; }
 -keep class com.cozydesk.app.domain.model.** { *; }
+-keep class com.cozydesk.app.domain.model.BackupPayload { *; }
+-keep class com.cozydesk.app.domain.model.BackupPayload$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupPayload$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.BackupTask { *; }
+-keep class com.cozydesk.app.domain.model.BackupTask$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupTask$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.BackupFocusSession { *; }
+-keep class com.cozydesk.app.domain.model.BackupFocusSession$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupFocusSession$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.BackupPreferences { *; }
+-keep class com.cozydesk.app.domain.model.BackupPreferences$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupPreferences$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.DailyCheckIn { *; }
+-keep class com.cozydesk.app.domain.model.DailyCheckIn$Companion { *; }
+-keep class com.cozydesk.app.domain.model.DailyCheckIn$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.CheckInMood { *; }
+-keep class com.cozydesk.app.domain.model.CheckInMood$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupRestoreMode { *; }
+-keep class com.cozydesk.app.domain.model.BackupRestoreMode$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupRestoreResult { *; }
+-keep class com.cozydesk.app.domain.model.BackupRestoreResult$Companion { *; }
+-keep class com.cozydesk.app.domain.model.BackupRestoreResult$$serializer { *; }
+-keep class com.cozydesk.app.domain.model.DiagnosticsReport { *; }
+-keep class com.cozydesk.app.domain.model.DiagnosticsReport$Companion { *; }
+-keep class com.cozydesk.app.domain.model.DiagnosticsReport$$serializer { *; }
+-keepclassmembers enum com.cozydesk.app.domain.model.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 
 # ------------------------------------------------------------------------------
-# 3. AndroidX Room (实体、DAO 与数据库实现类)
+# 3. AndroidX Room (实体、DAO 与数据库实现类，含 Room v3 DailyCheckIn)
 # ------------------------------------------------------------------------------
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
+-keep class com.cozydesk.app.data.local.entity.DailyCheckInEntity { *; }
+-keep interface com.cozydesk.app.data.local.dao.DailyCheckInDao { *; }
 -keep class com.cozydesk.app.data.local.CozyDeskDatabase_Impl { *; }
 -keep class com.cozydesk.app.data.local.dao.*_Impl { *; }
 -dontwarn androidx.room.paging.**

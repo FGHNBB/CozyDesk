@@ -15,11 +15,17 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, createdAt DESC")
     fun observeAllTasks(): Flow<List<TaskEntity>>
 
+    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, createdAt DESC")
+    suspend fun getAllTasksOnce(): List<TaskEntity>
+
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
     suspend fun getTaskById(taskId: Long): TaskEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTask(task: TaskEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(tasks: List<TaskEntity>): List<Long>
 
     @Update
     suspend fun updateTask(task: TaskEntity)
@@ -32,6 +38,9 @@ interface TaskDao {
 
     @Query("DELETE FROM tasks WHERE isCompleted = 1")
     suspend fun deleteCompletedTasks()
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
 
     @Query("UPDATE tasks SET isCompleted = :isCompleted, completedAt = :completedAt WHERE id = :taskId")
     suspend fun setTaskCompleted(taskId: Long, isCompleted: Boolean, completedAt: Long?)

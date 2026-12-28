@@ -423,6 +423,38 @@ class UserPreferencesRepository(
     }
 
     /**
+     * 仅恢复 15 项非敏感偏好设置；绝不读写或覆盖网易云 Cookie/账号、自定义壁纸路径及 SAF 授权目录。
+     */
+    suspend fun applyBackupPreferences(backup: com.cozydesk.app.domain.model.BackupPreferences) {
+        val safeSceneId = BackupCodec.sanitizeBuiltInSceneId(
+            selectedSceneId = backup.selectedSceneId,
+            isNightMode = backup.isNightMode
+        )
+        val safeScene = DeskScene.fromId(safeSceneId, fallbackIsNight = backup.isNightMode)
+        val safeEnabledNoises = BackupCodec.sanitizeWhiteNoiseIds(backup.enabledWhiteNoises)
+        val safeNoiseVolumes = BackupCodec.sanitizeWhiteNoiseVolumes(backup.whiteNoiseVolumes)
+
+        dataStore.edit { prefs ->
+            prefs[Keys.IS_NIGHT_MODE] = safeScene.defaultIsNight
+            prefs[Keys.SELECTED_SCENE_ID] = safeScene.id
+            prefs[Keys.KEEP_SCREEN_ON] = backup.keepScreenOn
+            prefs[Keys.STATIC_BACKGROUND_POWER_SAVE] = backup.staticBackgroundPowerSave
+            prefs[Keys.FOCUS_MINUTES] = backup.focusMinutes.coerceIn(1, 180)
+            prefs[Keys.SHORT_BREAK_MINUTES] = backup.shortBreakMinutes.coerceIn(1, 60)
+            prefs[Keys.LONG_BREAK_MINUTES] = backup.longBreakMinutes.coerceIn(1, 90)
+            prefs[Keys.ENABLE_SOUND_ALERT] = backup.enableSoundAlert
+            prefs[Keys.ENABLE_VIBRATION] = backup.enableVibration
+            prefs[Keys.IS_NAV_RAIL_COLLAPSED] = backup.isNavRailCollapsed
+            prefs[Keys.IS_MUSIC_DRAWER_OPEN] = backup.isMusicDrawerOpen
+            prefs[Keys.MUSIC_VOLUME] = BackupCodec.sanitizeUnitFloat(backup.musicVolume, fallback = 0.8f)
+            prefs[Keys.WHITE_NOISE_MASTER_VOLUME] =
+                BackupCodec.sanitizeUnitFloat(backup.whiteNoiseMasterVolume, fallback = 0.7f)
+            prefs[Keys.ENABLED_WHITE_NOISES] = safeEnabledNoises
+            prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(safeNoiseVolumes)
+        }
+    }
+
+    /**
      * 检查并自动将 Phase 4 遗留的明文 JSON Cookie 迁移为 Keystore AES-GCM 密文存储，
      * 用户无需重新扫码登录。
      * @return true 表示本次执行了明文 -> 密文迁移。
