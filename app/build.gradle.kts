@@ -28,10 +28,26 @@ android {
         keystorePropsFile.inputStream().use { keystoreProps.load(it) }
     }
 
+    val envKeystorePath = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+    val envKeystoreFile = envKeystorePath?.let { path ->
+        val candidate = file(path)
+        if (candidate.isAbsolute) candidate else rootProject.file(path)
+    }
+    val hasEnvSigning = envKeystoreFile != null && envKeystoreFile.exists()
+
+    val propStoreFilePath = keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+    val propKeystoreFile = propStoreFilePath?.let { rootProject.file(it) }
+    val hasPropSigning = propKeystoreFile != null && propKeystoreFile.exists()
+
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+        create("release") {
+            if (hasEnvSigning) {
+                storeFile = envKeystoreFile
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            } else if (hasPropSigning) {
+                storeFile = propKeystoreFile
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
@@ -43,7 +59,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            if (hasEnvSigning || hasPropSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -226,7 +226,20 @@ app/src/main/java/com/cozydesk/app/
 
 编译产物位于：
 - Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
-- Release APK（R8 混淆压缩）：配置本地 `keystore.properties` 后自动签名输出至 `app/build/outputs/apk/release/app-release.apk`（未配置时输出 `app-release-unsigned.apk`）
+- Release APK（R8 混淆压缩）：配置环境变量（`KEYSTORE_FILE`、`SIGNING_STORE_PASSWORD`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`）或本地 `keystore.properties` 后自动签名输出至 `app/build/outputs/apk/release/app-release.apk`（未配置时输出 `app-release-unsigned.apk`）
+
+### 自动签名发布 GitHub Release
+
+`.github/workflows/release.yml` 支持在推送 `v*` 标签或手动触发 `workflow_dispatch` 时，自动执行单元测试、R8 混淆签名构建 `CozyDesk-<tag>.apk` 并发布 GitHub Release（`generate_release_notes: true`）。请在仓库 `Settings` → `Secrets and variables` → `Actions` 中配置以下 **4 个 Repository Secrets**：
+
+| Secret 名称 | 说明 |
+| :--- | :--- |
+| `SIGNING_KEY_BASE64` | Release `.jks` 密钥库文件经 Base64 编码后的文本（构建时解码至 `runner.temp`） |
+| `SIGNING_STORE_PASSWORD` | 密钥库密码（`storePassword`） |
+| `SIGNING_KEY_ALIAS` | 签名密钥别名（`keyAlias`） |
+| `SIGNING_KEY_PASSWORD` | 密钥别名密码（`keyPassword`） |
+
+> 严禁将 `*.jks`、`*.keystore`、`keystore.properties` 或 `keystore_base64.txt` 提交至仓库（已在 `.gitignore` 中排除）。
 
 ---
 
