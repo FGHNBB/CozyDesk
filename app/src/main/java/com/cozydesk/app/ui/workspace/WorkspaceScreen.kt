@@ -187,6 +187,11 @@ fun WorkspaceScreen(
                                     }
                                 }
 
+                                WorkspaceDestination.DASHBOARD -> {
+                                    // Phase 6 Stage 0 占位：由 @p6-insights-ui 替换为工作台总览面板
+                                    DestinationPlaceholderCard(title = destination.label)
+                                }
+
                                 WorkspaceDestination.PLANNER -> {
                                     PlannerFullView(
                                         activeTasks = uiState.activeTasks,
@@ -201,6 +206,11 @@ fun WorkspaceScreen(
                                         onSelectActiveTask = actions.onSelectActiveTask,
                                         onFocusTaskAndOpenSpace = actions.onFocusTaskAndOpenSpace
                                     )
+                                }
+
+                                WorkspaceDestination.CHECK_IN -> {
+                                    // Phase 6 Stage 0 占位：由 @p6-insights-ui 替换为签到打卡与热力图面板
+                                    DestinationPlaceholderCard(title = destination.label)
                                 }
 
                                 WorkspaceDestination.SETTINGS -> {
@@ -429,5 +439,30 @@ private fun NoticeBannerPill(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun DestinationPlaceholderCard(
+    title: String
+) {
+    val deskColors = CozyDeskTheme.colors
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = deskColors.surfaceCard,
+            border = BorderStroke(1.dp, deskColors.cardBorder),
+            shadowElevation = 4.dp
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = deskColors.textPrimary,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+            )
+        }
     }
 }

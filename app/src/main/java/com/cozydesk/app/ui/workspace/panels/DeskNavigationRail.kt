@@ -29,8 +29,10 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -346,6 +348,8 @@ private fun NavDestinationItem(
 
 private fun destinationIcon(destination: WorkspaceDestination): ImageVector = when (destination) {
     WorkspaceDestination.FOCUS_SPACE -> Icons.Rounded.Timer
+    WorkspaceDestination.DASHBOARD -> Icons.Rounded.SpaceDashboard
     WorkspaceDestination.PLANNER -> Icons.Rounded.Checklist
+    WorkspaceDestination.CHECK_IN -> Icons.Rounded.EventAvailable
     WorkspaceDestination.SETTINGS -> Icons.Rounded.Settings
 }
