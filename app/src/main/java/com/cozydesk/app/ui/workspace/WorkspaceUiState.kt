@@ -8,6 +8,7 @@ import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.RecentCheckInRecord
+import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.domain.model.TodayFocusStats
@@ -29,6 +30,9 @@ data class WorkspaceUiState(
     val musicState: MusicPlayerState = MusicPlayerState(),
     val whiteNoiseState: WhiteNoiseState = WhiteNoiseState(),
     val neteaseState: NeteaseUiState = NeteaseUiState(),
+    val currentLyrics: SongLyrics? = null,
+    val isLoadingLyrics: Boolean = false,
+    val lyricsErrorMessage: String? = null,
     val checkInStats: CheckInStats = CheckInStats(),
     val todayCheckIn: DailyCheckIn? = null,
     val allCheckIns: List<DailyCheckIn> = emptyList(),

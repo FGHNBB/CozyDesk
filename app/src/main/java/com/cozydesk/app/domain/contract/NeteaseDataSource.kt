@@ -7,6 +7,7 @@ import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseStreamInfo
 import com.cozydesk.app.domain.model.QrPollResult
+import com.cozydesk.app.domain.model.SongLyrics
 
 /**
  * 网易云音乐直连数据源契约（由 Phase 4 协议/网络层实现）。
@@ -18,4 +19,5 @@ interface NeteaseDataSource {
     suspend fun getUserPlaylists(uid: Long): NeteaseResult<List<NeteasePlaylist>>
     suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>>
     suspend fun resolveSongUrl(songId: Long, level: NeteaseQualityLevel): NeteaseResult<NeteaseStreamInfo>
+    suspend fun getSongLyrics(songId: Long): NeteaseResult<SongLyrics>
 }

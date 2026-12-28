@@ -1,12 +1,15 @@
 package com.cozydesk.app.data.remote.netease
 
 import com.cozydesk.app.domain.model.AudioTrack
+import com.cozydesk.app.domain.model.LyricLine
 import com.cozydesk.app.domain.model.NeteaseAccountState
 import com.cozydesk.app.domain.model.NeteasePlaylist
 import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseStreamInfo
 import com.cozydesk.app.domain.model.QrPollResult
+import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.TrackSource
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -317,6 +320,168 @@ object NeteaseResponseParser {
                 bitrate = bitrate
             )
         )
+    }
+
+    private val LRC_TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+    private val LRC_META_LINE_REGEX = Regex("""^\[(ti|ar|al|by|offset|re|ve|kana|length|author|total)\s*:.*]""", RegexOption.IGNORE_CASE)
+    private const val BILINGUAL_MATCH_TOLERANCE_MS: Long = 150L
+
+    /**
+     * 解析网易云歌词响应（`/weapi/song/lyric`），合并原词 `lrc.lyric` 与翻译 `tlyric.lyric`。
+     */
+    fun parseSongLyrics(songId: Long, rawJson: String): NeteaseResult<SongLyrics> {
+        val root = parseRootObject(rawJson) ?: return parseErrorResult("歌词响应格式异常")
+        checkCommonFailure(root)?.let { return it }
+
+        val isNoLyric = root.booleanOrNull("nolyric") == true
+        if (isNoLyric) {
+            return NeteaseResult.Success(
+                SongLyrics(
+                    songId = songId,
+                    lines = emptyList(),
+                    hasTranslation = false,
+                    isInstrumental = true
+                )
+            )
+        }
+
+        val rawOriginal = root["lrc"]?.asJsonObjectOrNull()?.stringOrNull("lyric").orEmpty()
+        val rawTranslation = root["tlyric"]?.asJsonObjectOrNull()?.stringOrNull("lyric").orEmpty()
+
+        val originalLines = parseLrcLines(rawOriginal)
+        if (originalLines.isEmpty()) {
+            return NeteaseResult.Success(
+                SongLyrics(
+                    songId = songId,
+                    lines = emptyList(),
+                    hasTranslation = false,
+                    isInstrumental = true
+                )
+            )
+        }
+
+        val translationLines = parseLrcLines(rawTranslation)
+        val mergedLines = mergeBilingualLyrics(
+            originalLines = originalLines,
+            translationLines = translationLines,
+            toleranceMs = BILINGUAL_MATCH_TOLERANCE_MS
+        )
+        val hasTranslation = mergedLines.any { !it.translation.isNullOrBlank() }
+
+        return NeteaseResult.Success(
+            SongLyrics(
+                songId = songId,
+                lines = mergedLines,
+                hasTranslation = hasTranslation,
+                isInstrumental = false
+            )
+        )
+    }
+
+    /**
+     * 解析标准 LRC 文本为按时间戳升序排列的 `(timestampMs, text)` 列表：
+     * - 支持 `[mm:ss.xx]`、`[mm:ss.xxx]`、`[mm:ss:xx]` 与单行多时间戳；
+     * - 过滤元数据标签（`[ti:]`、`[ar:]`、`[al:]`、`[by:]`、`[offset:]` 等）与空白行。
+     */
+    fun parseLrcLines(rawLrc: String): List<Pair<Long, String>> {
+        if (rawLrc.isBlank()) return emptyList()
+        val parsed = ArrayList<Pair<Long, String>>()
+        val lines = rawLrc.split('\n', '\r')
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (LRC_META_LINE_REGEX.matches(line)) continue
+
+            val timestamps = ArrayList<Long>()
+            var index = 0
+            while (index < line.length) {
+                val match = LRC_TIMESTAMP_REGEX.matchAt(line, index) ?: break
+                val minutes = match.groupValues[1].toLongOrNull() ?: break
+                val seconds = match.groupValues[2].toLongOrNull() ?: break
+                val fractionRaw = match.groupValues[3]
+                val millis = when (fractionRaw.length) {
+                    0 -> 0L
+                    1 -> (fractionRaw.toLongOrNull() ?: 0L) * 100L
+                    2 -> (fractionRaw.toLongOrNull() ?: 0L) * 10L
+                    else -> fractionRaw.substring(0, 3).toLongOrNull() ?: 0L
+                }
+                timestamps.add(minutes * 60_000L + seconds * 1_000L + millis)
+                index = match.range.last + 1
+            }
+
+            if (timestamps.isEmpty()) continue
+            val text = line.substring(index).trim()
+            if (text.isEmpty()) continue
+
+            for (ts in timestamps) {
+                parsed.add(ts to text)
+            }
+        }
+        return parsed.sortedBy { it.first }
+    }
+
+    /**
+     * 按时间戳容差（默认 `<= 150ms`）合并原词与译文，译文与原词完全相同时不重复显示。
+     */
+    fun mergeBilingualLyrics(
+        originalLines: List<Pair<Long, String>>,
+        translationLines: List<Pair<Long, String>>,
+        toleranceMs: Long = BILINGUAL_MATCH_TOLERANCE_MS
+    ): List<LyricLine> {
+        if (originalLines.isEmpty()) return emptyList()
+        if (translationLines.isEmpty()) {
+            return originalLines.map { (ts, text) -> LyricLine(timestampMs = ts, text = text) }
+        }
+
+        val usedTranslationIndices = BooleanArray(translationLines.size)
+        return originalLines.map { (origTs, origText) ->
+            var bestIdx = -1
+            var bestDelta = Long.MAX_VALUE
+            for (i in translationLines.indices) {
+                if (usedTranslationIndices[i]) continue
+                val transTs = translationLines[i].first
+                val delta = abs(transTs - origTs)
+                if (delta <= toleranceMs && delta < bestDelta) {
+                    bestDelta = delta
+                    bestIdx = i
+                }
+                if (transTs - origTs > toleranceMs) break
+            }
+
+            val translationText = if (bestIdx >= 0) {
+                usedTranslationIndices[bestIdx] = true
+                val candidate = translationLines[bestIdx].second.trim()
+                candidate.takeIf { it.isNotEmpty() && !it.equals(origText.trim(), ignoreCase = true) }
+            } else {
+                null
+            }
+
+            LyricLine(
+                timestampMs = origTs,
+                text = origText,
+                translation = translationText
+            )
+        }
+    }
+
+    /**
+     * 使用二分查找定位当前播放时间对应的活跃歌词行下标；若尚未到达首行或列表为空则返回 `-1`。
+     */
+    fun findActiveLyricIndex(lines: List<LyricLine>, positionMs: Long): Int {
+        if (lines.isEmpty() || positionMs < lines.first().timestampMs) return -1
+        var low = 0
+        var high = lines.lastIndex
+        var result = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (lines[mid].timestampMs <= positionMs) {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return result
     }
 
     /**

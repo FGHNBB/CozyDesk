@@ -419,6 +419,12 @@ fun WorkspaceScreen(
             PureFullscreenOverlay(
                 state = uiState.pomodoro,
                 todayStats = uiState.todayStats,
+                musicState = uiState.musicState,
+                currentLyrics = uiState.currentLyrics,
+                isLoadingLyrics = uiState.isLoadingLyrics,
+                lyricsErrorMessage = uiState.lyricsErrorMessage,
+                lyricStyle = uiState.preferences.lyricStyle,
+                onUpdateLyricStyle = actions.onUpdateLyricStyle,
                 onToggleStartPause = actions.onTogglePomodoroStartPause,
                 onExitPureFullscreen = actions.onExitPureFullscreen
             )

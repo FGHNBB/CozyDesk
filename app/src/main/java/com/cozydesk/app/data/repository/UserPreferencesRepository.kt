@@ -17,6 +17,10 @@ import com.cozydesk.app.data.local.KeystoreCookieCipher
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.DeskCardType
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.LyricColorPreset
+import com.cozydesk.app.domain.model.LyricFontFamily
+import com.cozydesk.app.domain.model.LyricFontWeight
+import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +93,15 @@ class UserPreferencesRepository(
         val CUSTOM_WALLPAPER_SCRIM_ALPHA = floatPreferencesKey("custom_wallpaper_scrim_alpha")
         val CUSTOM_WALLPAPER_USE_DARK_THEME = booleanPreferencesKey("custom_wallpaper_use_dark_theme")
         val STATIC_BACKGROUND_POWER_SAVE = booleanPreferencesKey("static_background_power_save")
+
+        // Issue #9: 全屏专注网易云歌词显示与样式持久化
+        val LYRIC_ENABLED = booleanPreferencesKey("lyric_enabled")
+        val LYRIC_SHOW_BILINGUAL = booleanPreferencesKey("lyric_show_bilingual")
+        val LYRIC_FONT_SIZE_SP = floatPreferencesKey("lyric_font_size_sp")
+        val LYRIC_FONT_FAMILY = stringPreferencesKey("lyric_font_family")
+        val LYRIC_COLOR_PRESET = stringPreferencesKey("lyric_color_preset")
+        val LYRIC_FONT_WEIGHT = stringPreferencesKey("lyric_font_weight")
+        val LYRIC_ALPHA = floatPreferencesKey("lyric_alpha")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -123,6 +136,15 @@ class UserPreferencesRepository(
                 (prefs[Keys.CUSTOM_WALLPAPER_SCRIM_ALPHA] ?: 0.18f).coerceIn(0f, 0.40f)
             val customWallpaperUseDarkTheme = prefs[Keys.CUSTOM_WALLPAPER_USE_DARK_THEME] ?: true
             val staticBackgroundPowerSave = prefs[Keys.STATIC_BACKGROUND_POWER_SAVE] ?: false
+            val lyricStyle = LyricStyleConfig(
+                enabled = prefs[Keys.LYRIC_ENABLED] ?: true,
+                showBilingual = prefs[Keys.LYRIC_SHOW_BILINGUAL] ?: true,
+                fontSizeSp = prefs[Keys.LYRIC_FONT_SIZE_SP] ?: LyricStyleConfig.DEFAULT_FONT_SIZE_SP,
+                fontFamily = LyricFontFamily.fromName(prefs[Keys.LYRIC_FONT_FAMILY]),
+                colorPreset = LyricColorPreset.fromName(prefs[Keys.LYRIC_COLOR_PRESET]),
+                fontWeight = LyricFontWeight.fromName(prefs[Keys.LYRIC_FONT_WEIGHT]),
+                alpha = prefs[Keys.LYRIC_ALPHA] ?: LyricStyleConfig.DEFAULT_ALPHA
+            ).sanitized()
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
@@ -152,7 +174,8 @@ class UserPreferencesRepository(
                 customWallpaperPath = customWallpaperPath,
                 customWallpaperScrimAlpha = customWallpaperScrimAlpha,
                 customWallpaperUseDarkTheme = customWallpaperUseDarkTheme,
-                staticBackgroundPowerSave = staticBackgroundPowerSave
+                staticBackgroundPowerSave = staticBackgroundPowerSave,
+                lyricStyle = lyricStyle
             )
         }
 
@@ -419,6 +442,19 @@ class UserPreferencesRepository(
     suspend fun setSkipVipPreview(skip: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.SKIP_VIP_PREVIEW] = skip
+        }
+    }
+
+    suspend fun setLyricStyle(config: LyricStyleConfig) {
+        val safe = config.sanitized()
+        dataStore.edit { prefs ->
+            prefs[Keys.LYRIC_ENABLED] = safe.enabled
+            prefs[Keys.LYRIC_SHOW_BILINGUAL] = safe.showBilingual
+            prefs[Keys.LYRIC_FONT_SIZE_SP] = safe.fontSizeSp
+            prefs[Keys.LYRIC_FONT_FAMILY] = safe.fontFamily.name
+            prefs[Keys.LYRIC_COLOR_PRESET] = safe.colorPreset.name
+            prefs[Keys.LYRIC_FONT_WEIGHT] = safe.fontWeight.name
+            prefs[Keys.LYRIC_ALPHA] = safe.alpha
         }
     }
 

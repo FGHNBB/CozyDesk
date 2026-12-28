@@ -5,6 +5,7 @@ import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.PomodoroMode
@@ -94,6 +95,7 @@ data class WorkspaceActions(
     val onLogoutNetease: () -> Unit,
     val onUpdateNeteaseQuality: (NeteaseQualityLevel) -> Unit,
     val onSetSkipVipPreview: (Boolean) -> Unit,
+    val onUpdateLyricStyle: (LyricStyleConfig) -> Unit,
 
     // === 签到打卡、本地备份与脱敏诊断（Phase 6）===
     val onSaveCheckIn: (CheckInMood, String) -> Unit,
