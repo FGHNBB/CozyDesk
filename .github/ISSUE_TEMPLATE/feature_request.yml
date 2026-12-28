@@ -1,0 +1,69 @@
+name: 功能需求
+description: 提交新功能建议或现有使用体验的改进方案
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出改进 CozyDesk 的想法！请尽量描述真实使用场景，帮助评估设计与优先级。
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 关联模块
+      description: 该需求主要归属或影响哪个模块
+      options:
+        - 专注空间
+        - 番茄钟
+        - 本地音乐
+        - 网易云
+        - 白噪音
+        - 工作台与签到
+        - 大屏与分屏布局
+        - 数据备份与设置
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景与痛点
+      description: 你在什么学习或工作场景下遇到了什么不便？
+      placeholder: 例如：在平板分屏记笔记时，希望能快速调整白噪音混音而不遮挡计时器...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 你希望如何交互或实现？如涉及零干扰专注、暖色护眼或本地优先设计请一并说明
+      placeholder: 描述你期望的界面、交互流程或功能行为
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tablet_layout
+    attributes:
+      label: 是否涉及平板/分屏交互
+      description: 请选择该需求涉及的窗口宽度断点场景
+      options:
+        - 不涉及
+        - 涉及大屏横屏布局（≥1100dp）
+        - 涉及平板分屏/中宽窗口（720dp~1099dp）
+        - 涉及窄分屏/小窗（580dp~719dp）
+        - 涉及紧凑竖屏（<580dp）
+        - 涉及多断点自适应
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明或参考（可选）
+      description: 可附上草图说明、参考交互或与其他功能的关联
+      placeholder: 补充信息（可选）
+    validations:
+      required: false

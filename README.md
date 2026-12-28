@@ -11,13 +11,14 @@
 
 ---
 
-## 当前进度（v1.0.0-beta · Phase 1–5 全部完成）
+## 当前进度（v1.0.0-beta · Phase 1–6 全部完成）
 
 - [x] **Phase 1**：Gradle Kotlin DSL 工程初始化（`libs.versions.toml`、`minSdk = 29`、`targetSdk = 35`）、横屏 Edge-to-Edge 沉浸全屏、`CozyDeskTheme` 昼夜过渡色板（午后暖阳 / 雨夜台灯）、程序化 `CozyRoomBackground` 书房场景与径向暗角。
 - [x] **Phase 2**：DataStore Preferences 配置持久化（昼夜模式、常亮、自定义番茄时长与提醒开关）、Room + KSP 本地数据库（`tasks` & `focus_sessions`）、基于 `SystemClock.elapsedRealtime()` 的防漂移番茄钟与正计时引擎、`PomodoroForegroundService` 低打扰后台保活通知、以及学习任务与番茄钟双向联动统计闭环。
 - [x] **Phase 3**：平板横屏 4 区沉浸式书房界面重构（可折叠左侧导航栏 + 3 胶囊悬浮顶栏 + 桌面锚定番茄钟 & 纯净全屏 + 右侧滑入一体化「专注音乐台」）、Media3 `MusicPlaybackService` 本地 SAF 文件夹/单曲后台播放、Room v2 `local_tracks` 无损迁移（`MIGRATION_1_2`）、以及与音乐完全隔离音频焦点的 6 路自然白噪音混音引擎（内置程序化柔和兜底音源，支持 `res/raw/noise_*.ogg` 零代码替换）。
 - [x] **Phase 4**：零自建后端的 App 端直连网易云音乐客户端（纯 JVM `weapi` AES-CBC + RSA 加密、OkHttp 直连 `music.163.com`、ZXing App 端二维码扫码登录 + 公开 UID / 手动 Cookie 回退、200 首分批歌单完整拉取、Media3 惰性按需直链解析与 10 分钟 TTL 缓存、VIP/无版权熔断自动跳过以及 Coil 封面加载）。
 - [x] **Phase 5（v1.0.0-beta）**：4 处 UI/状态缺陷修复、三档大屏/分屏响应式断点（适配 13.8 寸大屏与多窗分屏）、ColorOS 纯白噪音独立前台保活与来电打断自动恢复、网易云 403 首次静默重解析单次重试、Android Keystore AES-GCM Cookie 加密与 Phase 4 明文自动无感迁移 + 备份排除规则、Coil 内存/50MB 磁盘缓存上限与废弃封面清理、4 套内置书房场景 + SAF 持久化自定义壁纸（0%–40% 暗角与明暗面板切换）、克制微动效（尊重系统「移除动画」与「省电静态背景」开关）、只读素材状态卡、R8 发布混淆压缩以及 33 项纯 JVM 单元测试与 Lint/Debug/Release 全量验证。
+- [x] **Phase 6**：新增「工作台总览（Dashboard）」与「签到打卡（Check-In + 365 天活跃热力图）」（保持零干扰默认入口为「专注空间」）、Room v3 无损迁移（`MIGRATION_2_3` + `daily_check_ins`）、本地脱敏 JSON 备份导出与合并/覆盖原子恢复（严格排除网易云 Cookie、账号与壁纸路径）、脱敏诊断复制与一键预填 GitHub Bug Issue、以及 GitHub Actions `PR Check` + AI Issue 自动修复工程闭环。
 
 ---
 
@@ -25,18 +26,19 @@
 
 - **语言与并发**：Kotlin 2.1 + Coroutines / StateFlow
 - **UI 框架**：Jetpack Compose (Material 3 + Material Icons Extended)
-- **依赖注入**：轻量 `AppContainer` 手动容器注入（零额外编译器负担，ViewModel 与后台服务共享单一数据库、计时引擎与音频引擎单例）
-- **本地持久化**：Room 2.7 (KSP，v2 含 `MIGRATION_1_2`) + DataStore Preferences 1.1 + AndroidX DocumentFile (SAF)
-- **网络与图片/二维码**：OkHttp 4.12 + Kotlinx Serialization 1.8（直连网易云 `weapi` 协议）+ Coil Compose 2.7（专辑与歌单封面异步加载）+ ZXing Core 3.5.3（本地生成扫码登录二维码）
+- **依赖注入**：轻量 `AppContainer` 手动容器注入（零额外编译器负担，ViewModel 与后台服务共享单一数据库、仓库、计时引擎与音频引擎单例）
+- **本地持久化**：Room 2.7 (KSP，v3 含 `MIGRATION_1_2` 与 `MIGRATION_2_3`) + DataStore Preferences 1.1 + AndroidX DocumentFile (SAF)
+- **网络与图片/二维码**：OkHttp 4.12 + Kotlinx Serialization 1.8（直连网易云 `weapi` 协议与本地脱敏 JSON 备份编解码）+ Coil Compose 2.7（专辑与歌单封面异步加载）+ ZXing Core 3.5.3（本地生成扫码登录二维码）
 - **音频引擎**：AndroidX Media3 1.5.1 (`media3-exoplayer` / `media3-session` / `media3-common`) + 无焦点 `AudioTrack` 程序化环境音合成器
 - **分层架构**：精简版 MVVM + Clean Architecture（`UI -> ViewModel(StateFlow) -> Repository / Engine -> DataSource`）
 
 ```text
 app/src/main/java/com/cozydesk/app/
 ├── CozyDeskApp.kt                        # Application 入口，持有全局 AppContainer
-├── MainActivity.kt                       # sensorLandscape + Edge-to-Edge 沉浸全屏 + 通知权限降级 + SAF 导入
+├── MainActivity.kt                       # sensorLandscape + Edge-to-Edge 沉浸全屏 + 通知权限降级 + SAF 导入/备份/诊断
 ├── core/
 │   ├── di/AppContainer.kt                # 轻量依赖注入容器（数据库、仓库、直连客户端、计时与双音频引擎）
+│   ├── diagnostics/DiagnosticsHelper.kt  # 脱敏诊断快照生成与预填 GitHub Bug Issue 链接构造
 │   ├── timer/
 │   │   ├── PomodoroAlertHelper.kt        # 柔和风铃合成音（支持 res/raw 覆盖）+ 双脉冲震动反馈
 │   │   ├── PomodoroTimerEngine.kt        # 基于 elapsedRealtime 的防漂移 4 模式状态机
@@ -49,24 +51,27 @@ app/src/main/java/com/cozydesk/app/
 │       └── WhiteNoiseMixerEngine.kt      # 6 路独立白噪音混音引擎（res/raw 优先，缺省自动程序化兜底）
 ├── data/
 │   ├── local/
-│   │   ├── CozyDeskDatabase.kt           # Room v2 Database（含 MIGRATION_1_2 无损迁移与首装示例任务）
-│   │   ├── entity/                       # TaskEntity, FocusSessionEntity, LocalTrackEntity (`local_tracks`)
-│   │   └── dao/                          # TaskDao, FocusSessionDao, LocalTrackDao
+│   │   ├── CozyDeskDatabase.kt           # Room v3 Database（含 MIGRATION_1_2 & MIGRATION_2_3 无损迁移）
+│   │   ├── entity/                       # TaskEntity, FocusSessionEntity, LocalTrackEntity, DailyCheckInEntity
+│   │   └── dao/                          # TaskDao, FocusSessionDao, LocalTrackDao, DailyCheckInDao
 │   ├── remote/netease/
 │   │   ├── NeteaseCrypto.kt              # 纯 JVM weapi 双重 AES-CBC-PKCS5 + RSA 无填充十六进制加密
 │   │   ├── NeteaseResponseParser.kt      # 纯 Kotlin 响应解析器（扫码状态、Cookie、VIP 试听与 -460/-462 风控识别）
 │   │   └── DirectNeteaseClient.kt        # OkHttp 直连 https://music.163.com（200 首分批详情拉取）
 │   └── repository/                       # UserPreferencesRepository, TaskRepository, FocusSessionRepository,
-│                                         # LocalMusicRepository, NeteaseRepository (含 10 分钟直链缓存)
+│                                         # CheckInRepository, BackupRepository, LocalMusicRepository, NeteaseRepository
 ├── domain/
 │   ├── contract/                         # NeteaseDataSource, TrackStreamResolver
 │   └── model/
 │       ├── DeskModels.kt                 # UserPreferences, PomodoroMode, StudyTask, TodayFocusStats 等
-│       ├── AudioModels.kt                # TrackSource, AudioTrack, AuthorizedMusicFolder, MusicPlayerState, WhiteNoiseState
-│       └── NeteaseModels.kt              # NeteaseQualityLevel, NeteaseAccountState, NeteasePlaylist, QrLoginState 等
+│       ├── AudioModels.kt                # TrackSource, AudioTrack, AuthorizedMusicFolder, MusicPlayerState, WorkspaceDestination
+│       ├── NeteaseModels.kt              # NeteaseQualityLevel, NeteaseAccountState, NeteasePlaylist, QrLoginState 等
+│       └── InsightsAndBackupModels.kt    # CheckInMood, DailyCheckIn, HeatmapCell, BackupPayload, DiagnosticsReport 等
 └── ui/
     ├── theme/                            # Color.kt, StudyDeskColors.kt, Type.kt(tnum), Theme.kt
-    ├── components/                       # CozyRoomBackground.kt, QrCodeImage.kt (ZXing 暖色调二维码)
+    ├── components/                       # CozyRoomBackground.kt, MotionPreferences.kt, QrCodeImage.kt
+    ├── dashboard/                        # DashboardScreen.kt（工作台总览：问候横幅、四指标卡、待办速览与快捷番茄钟）
+    ├── checkin/                          # CheckInScreen.kt（今日签到、本月日历、Canvas 365 天热力图与近期心得）
     └── workspace/                        # WorkspaceUiState, WorkspaceActions, WorkspaceViewModel, WorkspaceScreen & panels/
         └── panels/                       # DeskNavigationRail, FloatingTopBar, DeskPomodoroWidget, PureFullscreenOverlay,
                                           # MusicStationDrawer, NeteaseQrLoginDialog, PlannerFullView(+QuickPlannerOverlay), SettingsFullView
@@ -74,13 +79,13 @@ app/src/main/java/com/cozydesk/app/
 
 ---
 
-## Phase 2 – Phase 4 核心架构说明
+## Phase 2 – Phase 6 核心架构与功能说明
 
 ### 1. 沉浸式 4 区平板书房布局（Phase 3）
 
 - **全屏底层画布**：`CozyRoomBackground` 铺满 100% 屏幕并平滑过渡昼夜氛围；所有浮层采用高通透温润磨砂卡片，避免遮挡中央窗景。
-- **左侧可折叠导航栏（`DeskNavigationRail`）**：支持在 `180.dp` 展开态与 `52.dp` 边缘胶囊态之间平滑切换并持久化，提供「专注空间 / 待办计划 / 设置」三个一级分区及今日专注统计角标。
-- **顶部 3 胶囊悬浮栏（`FloatingTopBar`）**：左侧昼夜切换、居中番茄模式切换（专注/短休/长休/正计时）、右侧快捷开关（专注音乐台抽屉、待办速览浮层、屏幕常亮）。
+- **左侧可折叠导航栏（`DeskNavigationRail`）**：支持在 `180.dp` 展开态与 `52.dp` 边缘胶囊态之间平滑切换并持久化，提供「专注空间 / 工作台总览 / 待办计划 / 签到打卡 / 设置」五个一级分区及今日专注统计角标（应用启动默认入口始终保持「专注空间」零干扰全屏书房）。
+- **顶部 3 胶囊悬浮栏（`FloatingTopBar`）**：左侧场景/自定义壁纸与昼夜切换、居中番茄模式切换（专注/短休/长休/正计时）、右侧快捷开关（专注音乐台抽屉、待办速览浮层、屏幕常亮）。
 - **底部桌面番茄钟 & 纯净全屏**：`DeskPomodoroWidget` 锚定于书桌中央，上方留出完整窗景呼吸区；支持一键进入 `PureFullscreenOverlay` 极简全屏专注态。
 - **右侧滑入「专注音乐台」（`MusicStationDrawer`）**：统一承载「本地歌源 / 网易云（Phase 4 入口）」播放器、6 路自然白噪音 2×3 独立混音面板与本地歌单筛选列表。
 
@@ -92,9 +97,9 @@ app/src/main/java/com/cozydesk/app/
   - 若尚未放入 `res/raw` 音频文件，自动无缝降级至 `ProceduralNoisePlayer`（无焦点 `AudioTrack` 流式柔和合成器），安装包开箱即能叠加任意多路环境音。
 - **结论**：本地音乐与任意多路白噪音可同时叠加播放，独立音量与白噪音总音量实时生效，永不互相打断。
 
-### 3. Room v2 数据库与 SAF 本地音乐扫描
+### 3. Room v3 数据库与 SAF 本地音乐扫描
 
-- **无损迁移（`MIGRATION_1_2`）**：`CozyDeskDatabase` 升级至 `version = 2`，新增 `local_tracks` 表与唯一索引 `index_local_tracks_uri`，完整保留 Phase 2 的 `tasks` 与 `focus_sessions` 用户数据。
+- **无损迁移（`MIGRATION_1_2` & `MIGRATION_2_3`）**：`CozyDeskDatabase` 升级至 `version = 3`，经 `MIGRATION_1_2` 新增 `local_tracks`（含唯一索引 `index_local_tracks_uri`），经 `MIGRATION_2_3` 新增 `daily_check_ins` 表，严禁 destructive fallback，完整保留用户既有专注与任务数据。
 - **SAF 持久化目录授权（`LocalMusicRepository`）**：通过 `ACTION_OPEN_DOCUMENT_TREE` 授权文件夹并调用 `takePersistableUriPermission` 持久化读权限，利用 `DocumentFile` 递归扫描（最大深度 5，支持 `mp3 / flac / wav / m4a / ogg / aac`），亦支持通过 `OpenMultipleDocuments` 导入单曲。
 - **OOM 防护与失效自愈**：使用 `MediaMetadataRetriever` 提取元数据（`finally` 保证 `release()`），内嵌专辑封面经 `inJustDecodeBounds` 二次降采样至 `<= 256px` 后以 JPEG 缓存在 `cacheDir/track_art/`；若播放时遇文件删除或 SAF 权限撤销，`MusicPlayerController` 自动触发熔断跳过并清理 `local_tracks` 过期条目。
 
@@ -126,6 +131,40 @@ app/src/main/java/com/cozydesk/app/
 - **网易云 403 首次静默重解析单次重试**：`NeteaseStreamRetryPolicy` 在首次遇到过期直链 403/404/410 时先静默清理缓存并重新解析重试同一首歌一次，二次失败后再交给 `PlaybackSkipGuard` 跳过并防死循环。
 - **Cookie 加密与备份排除**：`KeystoreCookieCipher` 使用 Android Keystore (`AES/GCM/NoPadding`, 256-bit) 加密存储 `neteaseCookies`，向下兼容自动无感迁移 Phase 4 明文 JSON；同时通过 `data_extraction_rules.xml` 与 `backup_rules.xml` 排除敏感 DataStore 备份。
 - **多场景、自定义壁纸与克制动效**：内置 4 套场景（午后暖阳、雨夜台灯、雪山木屋、深夜图书馆）+ SAF 拷贝至 `filesDir/custom_wallpapers/` 的持久化自定义壁纸（支持 `0%–40%` 暗角遮罩与明暗面板切换、`Crossfade(500ms)` 过渡）；所有微动效尊重系统「移除动画」设置并在设置页提供「省电静态背景」开关与只读素材状态卡。
+
+### 7. Phase 6 功能说明（成长洞察、脱敏备份与自动维修闭环）
+
+- **工作台总览（`DashboardScreen`）**：左侧导航新增「工作台总览」分区（应用默认启动仍保持「专注空间」零干扰体验）。包含按时段动态问候与连击激励横幅、4 项核心学习指标卡（连续签到、今日专注分钟/轮数、任务完成率、本周累计专注时长）、以及响应式双栏（待办速览 + 快捷番茄钟圆环与一键沉浸全屏）。
+- **签到打卡与 365 天活跃热力图（`CheckInScreen` + `CheckInRepository`）**：
+  - 支持 5 档学习心情状态（`CheckInMood`）与 160 字打卡心得记录，实时计算当前连续天数（今日未签但昨日已签保持连续）、历史最长连续与累计签到天数；
+  - 集成交互式「本月打卡日历」、高性能 `Canvas` 绘制的 **53×7（365 天）暖色 5 阶热力图**（宽屏舒适平铺 / 窄屏横滑且默认滚动至最近日期，点击任意方格展示当日专注时长、轮数、心情与心得）及倒序「近期打卡心得」时间轴；
+  - 数据持久存储于 Room v3 `daily_check_ins` 表（经 `MIGRATION_2_3` 无损升级）。
+- **本地脱敏 JSON 备份与原子恢复（`BackupRepository` + SAF）**：
+  - 设置页新增「数据备份与恢复」卡片，通过 Android SAF 导出 `cozydesk-backup-YYYYMMDD.json` 或导入恢复；
+  - 导入前提供二次确认弹窗，支持 **「合并去重（MERGE_DEDUPLICATE）」** 与 **「覆盖恢复（REPLACE_ALL）」** 两种模式，经 Room `withTransaction` 保证原子性（校验失败或异常自动回滚）；
+  - **严格脱敏红线**：导出 JSON 仅含任务、专注记录、签到记录与 15 项非敏感偏好，**绝不导出**网易云 Cookie（含 `MUSIC_U`）、账号/UID/昵称/头像、自定义壁纸本地路径或 SAF 音乐目录 URI（自定义壁纸自动安全回退为内置场景）。
+- **脱敏诊断与一键 GitHub Bug 反馈（`DiagnosticsHelper`）**：
+  - 设置页新增「问题反馈与诊断」卡片，支持「复制脱敏诊断信息」与「一键打开 GitHub 提 Bug Issue」（自动预填设备、窗口 dp、内置/脱敏场景、播放/白噪音状态至 `.github/ISSUE_TEMPLATE/bug_report.yml` 表单，严禁包含任何 Cookie、曲名、歌单或文件路径）。
+- **GitHub Actions `PR Check` 与 AI Issue 自动修复闭环**：
+  - `.github/workflows/pr-check.yml`：所有指向 `main` 的 PR 自动运行 `./gradlew testDebugUnitTest`、`lintDebug`、`assembleDebug`，并产出 `cozydesk-debug-apk` Artifact 供平板装包实测；
+  - `.github/workflows/ai-issue-fix.yml` + `AGENTS.md` 维修规范：结合仓库 AOCI 索引实现低 Token 精确定位与最小范围自动修复，先通过单测与 Debug 编译门禁，再在 `fix/issue-<N>` 分支自动提交 PR 指向 `main`。
+
+### 开启 Issue 自动修复所需的 2 步 GitHub 设置说明
+
+本仓库已内置 `.github/ISSUE_TEMPLATE/bug_report.yml`、`.github/workflows/pr-check.yml` 与 `.github/workflows/ai-issue-fix.yml`，在 GitHub 仓库完成以下 **2 步** 即可启用自动修 Bug 闭环：
+
+1. **配置 `GEMINI_API_KEY` Repository Secret**
+   - 打开 GitHub 仓库页面 → `Settings` → `Secrets and variables` → `Actions` → 点击 `New repository secret`；
+   - `Name` 填 `GEMINI_API_KEY`，`Secret` 填入可用的 Gemini API Key 并保存（若需切换为 Codex / Claude Code，可参照 `.github/workflows/ai-issue-fix.yml` 中的中文注释调整对应 Secret 与 CLI 命令）。
+2. **开启 Actions 读写与自动创建 PR 权限**
+   - 打开 GitHub 仓库页面 → `Settings` → `Actions` → `General` → 滚动至 `Workflow permissions`；
+   - 选择 **Read and write permissions**，并勾选 **Allow GitHub Actions to create and approve pull requests** 后点击 `Save`。
+
+> **触发方式与安全边界**：为防止外部滥用 API 额度，`.github/workflows/ai-issue-fix.yml` 在 Job 级严格限定**仅仓库所有者（`github.actor == github.repository_owner`）**可通过以下任一方式触发：
+> - 给目标 Issue 打上 `ai-fix` 标签；或
+> - 在非 PR 的 Issue 下发表以 `/fix` 开头的评论（例如 `/fix 请结合脱敏诊断修复分屏裁切问题`）。
+>
+> 工作流绝不直接推送 `main` 分支，所有改动均在 `fix/issue-<N>` 分支通过 `./gradlew testDebugUnitTest assembleDebug` 校验门禁后自动创建/更新 PR，随后由 `PR Check` 编译输出 `cozydesk-debug-apk` 供实机验收。
 
 ---
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 项目说明与使用指南
+    url: https://github.com/FGHNBB/CozyDesk#readme
+    about: 提交 Issue 前，建议先查阅 README 了解功能说明、隐私边界与常见问题。
+  - name: 搜索现有 Issues
+    url: https://github.com/FGHNBB/CozyDesk/issues
+    about: 查看是否已有相同 Bug 反馈或功能建议，避免重复提交。
