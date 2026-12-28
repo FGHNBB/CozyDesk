@@ -303,6 +303,31 @@ class LocalMusicRepository(
     }
 
     /**
+     * 删除单首本地曲目记录并清理孤儿封面缓存。
+     * @return 是否实际删除了至少一条记录。
+     */
+    suspend fun deleteLocalTrack(trackUri: String): Boolean = withContext(Dispatchers.IO) {
+        if (trackUri.isBlank()) return@withContext false
+        val deletedCount = localTrackDao.deleteByUri(trackUri)
+        if (deletedCount > 0) {
+            pruneOrphanedArtworkCache()
+        }
+        deletedCount > 0
+    }
+
+    /**
+     * 清空所有通过「导入单曲」添加的本地曲目记录并清理孤儿封面缓存。
+     * @return 实际删除的曲目数。
+     */
+    suspend fun clearSingleImportedTracks(): Int = withContext(Dispatchers.IO) {
+        val deletedCount = localTrackDao.deleteByFolderUri(SINGLE_IMPORTS_FOLDER_URI)
+        if (deletedCount > 0) {
+            pruneOrphanedArtworkCache()
+        }
+        deletedCount
+    }
+
+    /**
      * 清理 `cacheDir/track_art/` 下已不再被任何 Room 本地曲目引用的废弃封面缓存文件。
      * @return 本次清理删除的文件数。
      */

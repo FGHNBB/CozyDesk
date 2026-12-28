@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -633,8 +632,8 @@ private fun MonthlyCheckInCalendarCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // 月份切换头部
             Row(
@@ -710,84 +709,94 @@ private fun MonthlyCheckInCalendarCard(
                 }
             }
 
-            // 周一至周日列头
-            Row(modifier = Modifier.fillMaxWidth()) {
-                WeekdayHeaders.forEach { dayLabel ->
-                    Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = deskColors.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
-                    )
+            // 周一至周日列头与紧凑日历网格
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    WeekdayHeaders.forEach { dayLabel ->
+                        Text(
+                            text = dayLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deskColors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
-            }
 
-            // 日历网格
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (row in 0 until weekRowCount) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        for (col in 0..6) {
-                            val slotIndex = row * 7 + col
-                            val dayNumber = slotIndex - leadingEmptyCount + 1
-                            if (dayNumber in 1..daysInMonth) {
-                                val cellDate = displayedMonth.atDay(dayNumber)
-                                val epochDay = cellDate.toEpochDay()
-                                val record = checkInByDay[epochDay]
-                                val isCheckedIn = record != null
-                                val isToday = epochDay == todayEpochDay
-                                val isSelected = epochDay == selectedEpochDay
-                                val isFuture = epochDay > todayEpochDay
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (row in 0 until weekRowCount) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (col in 0..6) {
+                                val slotIndex = row * 7 + col
+                                val dayNumber = slotIndex - leadingEmptyCount + 1
+                                if (dayNumber in 1..daysInMonth) {
+                                    val cellDate = displayedMonth.atDay(dayNumber)
+                                    val epochDay = cellDate.toEpochDay()
+                                    val record = checkInByDay[epochDay]
+                                    val isCheckedIn = record != null
+                                    val isToday = epochDay == todayEpochDay
+                                    val isSelected = epochDay == selectedEpochDay
+                                    val isFuture = epochDay > todayEpochDay
 
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1.12f)
-                                        .clip(CircleShape)
-                                        .then(
-                                            when {
-                                                isCheckedIn -> Modifier.background(deskColors.primaryAccent)
-                                                isSelected -> Modifier.background(deskColors.trackInactive.copy(alpha = 0.65f))
-                                                else -> Modifier
-                                            }
-                                        )
-                                        .then(
-                                            when {
-                                                isToday && isCheckedIn -> Modifier.border(2.dp, deskColors.textPrimary.copy(alpha = 0.72f), CircleShape)
-                                                isToday -> Modifier.border(1.5.dp, deskColors.primaryAccent, CircleShape)
-                                                isSelected -> Modifier.border(1.5.dp, deskColors.primaryAccent.copy(alpha = 0.6f), CircleShape)
-                                                else -> Modifier
-                                            }
-                                        )
-                                        .clickable(enabled = !isFuture) {
-                                            selectedEpochDay = epochDay
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = dayNumber.toString(),
-                                        style = TabularNumberTextStyle.copy(
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isCheckedIn || isToday) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = when {
-                                            isCheckedIn -> deskColors.onPrimaryAccent
-                                            isFuture -> deskColors.textSecondary.copy(alpha = 0.42f)
-                                            isToday -> deskColors.primaryAccent
-                                            else -> deskColors.textPrimary
-                                        },
-                                        maxLines = 1
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .then(
+                                                    when {
+                                                        isCheckedIn -> Modifier.background(deskColors.primaryAccent)
+                                                        isSelected -> Modifier.background(deskColors.trackInactive.copy(alpha = 0.65f))
+                                                        else -> Modifier
+                                                    }
+                                                )
+                                                .then(
+                                                    when {
+                                                        isToday && isCheckedIn -> Modifier.border(2.dp, deskColors.textPrimary.copy(alpha = 0.72f), CircleShape)
+                                                        isToday -> Modifier.border(1.5.dp, deskColors.primaryAccent, CircleShape)
+                                                        isSelected -> Modifier.border(1.5.dp, deskColors.primaryAccent.copy(alpha = 0.6f), CircleShape)
+                                                        else -> Modifier
+                                                    }
+                                                )
+                                                .clickable(enabled = !isFuture) {
+                                                    selectedEpochDay = epochDay
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = dayNumber.toString(),
+                                                style = TabularNumberTextStyle.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isCheckedIn || isToday) FontWeight.SemiBold else FontWeight.Normal
+                                                ),
+                                                color = when {
+                                                    isCheckedIn -> deskColors.onPrimaryAccent
+                                                    isFuture -> deskColors.textSecondary.copy(alpha = 0.42f)
+                                                    isToday -> deskColors.primaryAccent
+                                                    else -> deskColors.textPrimary
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
                                     )
                                 }
-                            } else {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1.12f)
-                                )
                             }
                         }
                     }

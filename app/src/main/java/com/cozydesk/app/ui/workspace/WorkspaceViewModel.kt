@@ -78,7 +78,7 @@ class WorkspaceViewModel(
 ) : ViewModel() {
 
     private data class TransientUiState(
-        val destination: WorkspaceDestination = WorkspaceDestination.FOCUS_SPACE,
+        val destination: WorkspaceDestination = WorkspaceDestination.DASHBOARD,
         val isPureFullscreen: Boolean = false,
         val isQuickPlannerOverlayOpen: Boolean = false,
         val isScanningMusic: Boolean = false,
@@ -630,6 +630,19 @@ class WorkspaceViewModel(
 
     fun playTrack(track: AudioTrack) {
         musicPlayerController.playTrack(track)
+    }
+
+    fun deleteLocalTrack(track: AudioTrack) {
+        if (track.source != TrackSource.LOCAL) return
+        viewModelScope.launch {
+            val deleted = localMusicRepository.deleteLocalTrack(track.uri)
+            if (deleted) {
+                musicPlayerController.removeLocalTrack(track.uri)
+                showNotice("已移除《${track.title}》")
+            } else {
+                showNotice("未找到可移除的本地曲目")
+            }
+        }
     }
 
     fun toggleMusicPlayPause() {

@@ -1,7 +1,6 @@
 package com.cozydesk.app.ui.workspace.panels
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.PomodoroMode
@@ -138,9 +138,13 @@ fun FloatingTopBar(
                 DropdownMenu(
                     expanded = sceneMenuExpanded,
                     onDismissRequest = { sceneMenuExpanded = false },
-                    modifier = Modifier
-                        .width(276.dp)
-                        .background(deskColors.surfaceCardElevated)
+                    offset = DpOffset(0.dp, 8.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = deskColors.surfaceCard,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, deskColors.cardBorder),
+                    modifier = Modifier.width(276.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -191,9 +195,9 @@ fun FloatingTopBar(
                                 onPickCustomWallpaper()
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = deskColors.primaryAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.36f))
+                            border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.42f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -217,14 +221,18 @@ fun FloatingTopBar(
                         // 自定义壁纸生效时提供即时暗角遮罩与明暗色板微调
                         if (hasCustomWallpaper && currentScene == DeskScene.CUSTOM_WALLPAPER) {
                             Spacer(modifier = Modifier.height(2.dp))
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(deskColors.surfaceCard.copy(alpha = 0.72f))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = deskColors.surfaceCardElevated.copy(alpha = 0.56f),
+                                border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
                             ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -270,6 +278,7 @@ fun FloatingTopBar(
                                         onClick = { onCustomWallpaperDarkThemeChange(true) },
                                         modifier = Modifier.weight(1f)
                                     )
+                                }
                                 }
                             }
                         }
@@ -401,9 +410,9 @@ private fun SceneMenuOptionRow(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) deskColors.primaryAccent.copy(alpha = 0.14f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.38f)) else null
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) deskColors.primaryAccent.copy(alpha = 0.18f) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.48f)) else null
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

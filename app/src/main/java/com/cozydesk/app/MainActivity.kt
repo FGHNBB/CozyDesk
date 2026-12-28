@@ -301,6 +301,7 @@ class MainActivity : ComponentActivity() {
                     onImportSingleMusicFiles = ::launchSingleAudioPicker,
                     onSelectFolderFilter = viewModel::selectFolderFilter,
                     onPlayTrack = viewModel::playTrack,
+                    onDeleteLocalTrack = viewModel::deleteLocalTrack,
                     onToggleMusicPlayPause = viewModel::toggleMusicPlayPause,
                     onSeekMusic = viewModel::seekMusic,
                     onSkipMusicNext = viewModel::skipMusicNext,
