@@ -1612,47 +1612,7 @@ private fun WhiteNoiseMixerSection(
                 modifier = Modifier.weight(1f)
             )
 
-            // 一键切换：有播放 -> 一键关闭并记忆快照；静音 -> 一键恢复上次状态
-            Surface(
-                onClick = onToggleAll,
-                enabled = toggleEnabled,
-                shape = RoundedCornerShape(10.dp),
-                color = when {
-                    state.hasActiveTrack -> deskColors.secondaryAccent.copy(alpha = 0.18f)
-                    canRestore -> deskColors.primaryAccent.copy(alpha = 0.16f)
-                    else -> deskColors.trackInactive.copy(alpha = 0.50f)
-                }
-            ) {
-                val contentTint = when {
-                    state.hasActiveTrack -> deskColors.secondaryAccent
-                    canRestore -> deskColors.primaryAccent
-                    else -> deskColors.textSecondary.copy(alpha = 0.55f)
-                }
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = if (state.hasActiveTrack) {
-                            Icons.Rounded.PowerSettingsNew
-                        } else {
-                            Icons.Rounded.Restore
-                        },
-                        contentDescription = if (state.hasActiveTrack) "一键关闭白噪音" else "一键恢复白噪音",
-                        tint = contentTint,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (state.hasActiveTrack) "关闭" else "恢复",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentTint,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            // 紧凑型 5 槽位预设菜单按钮（位于一键切换按钮右侧）
+            // 紧凑型 5 槽位预设菜单按钮（位于一键切换按钮左侧）
             Box {
                 val presetHighlighted = presetMenuExpanded || activePresetSlot != null
                 Surface(
@@ -1735,6 +1695,46 @@ private fun WhiteNoiseMixerSection(
                             )
                         }
                     }
+                }
+            }
+
+            // 一键切换：有播放 -> 一键关闭并记忆快照；静音 -> 一键恢复上次状态
+            Surface(
+                onClick = onToggleAll,
+                enabled = toggleEnabled,
+                shape = RoundedCornerShape(10.dp),
+                color = when {
+                    state.hasActiveTrack -> deskColors.secondaryAccent.copy(alpha = 0.18f)
+                    canRestore -> deskColors.primaryAccent.copy(alpha = 0.16f)
+                    else -> deskColors.trackInactive.copy(alpha = 0.50f)
+                }
+            ) {
+                val contentTint = when {
+                    state.hasActiveTrack -> deskColors.secondaryAccent
+                    canRestore -> deskColors.primaryAccent
+                    else -> deskColors.textSecondary.copy(alpha = 0.55f)
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = if (state.hasActiveTrack) {
+                            Icons.Rounded.PowerSettingsNew
+                        } else {
+                            Icons.Rounded.Restore
+                        },
+                        contentDescription = if (state.hasActiveTrack) "一键关闭白噪音" else "一键恢复白噪音",
+                        tint = contentTint,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (state.hasActiveTrack) "关闭" else "恢复",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentTint,
+                        maxLines = 1
+                    )
                 }
             }
         }
