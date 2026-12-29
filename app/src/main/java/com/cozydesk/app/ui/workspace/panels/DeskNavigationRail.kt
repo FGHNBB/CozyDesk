@@ -100,7 +100,7 @@ fun DeskNavigationRail(
                     shape = RoundedCornerShape(22.dp),
                     color = deskColors.surfaceCard,
                     border = BorderStroke(1.dp, deskColors.cardBorder),
-                    shadowElevation = 4.dp
+                    shadowElevation = 0.dp
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val showFullFooter = maxHeight >= 410.dp
@@ -253,7 +253,7 @@ private fun CollapsedNavEdgePill(
         shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
         border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 4.dp
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),

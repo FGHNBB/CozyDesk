@@ -191,7 +191,7 @@ fun PureFullscreenOverlay(
                         1.dp,
                         if (isLyricStylePanelOpen) activeAccent.copy(alpha = 0.72f) else deskColors.cardBorder
                     ),
-                    shadowElevation = 4.dp
+                    shadowElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -217,7 +217,7 @@ fun PureFullscreenOverlay(
                     shape = RoundedCornerShape(20.dp),
                     color = deskColors.surfaceCard.copy(alpha = 0.76f),
                     border = BorderStroke(1.dp, deskColors.cardBorder),
-                    shadowElevation = 4.dp
+                    shadowElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -416,7 +416,7 @@ fun PureFullscreenOverlay(
                 shape = RoundedCornerShape(24.dp),
                 color = deskColors.surfaceCard,
                 border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 4.dp
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
@@ -581,7 +581,7 @@ private fun FullscreenLyricsCard(
         shape = RoundedCornerShape(18.dp),
         color = cardColor,
         border = BorderStroke(1.dp, cardBorderColor),
-        shadowElevation = 2.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -843,7 +843,7 @@ private fun LyricStylePanel(
         shape = RoundedCornerShape(20.dp),
         color = deskColors.surfaceCardElevated.copy(alpha = 0.94f),
         border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 6.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier

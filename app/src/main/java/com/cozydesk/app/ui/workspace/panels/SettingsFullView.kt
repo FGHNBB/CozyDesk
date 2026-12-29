@@ -153,7 +153,7 @@ fun SettingsFullView(
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
@@ -631,7 +631,7 @@ private fun SettingsDefaultMusicSourceSection(
                                         .clickable { onUpdateDefaultMusicSource(source) },
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                                    shadowElevation = if (selected) 1.dp else 0.dp
+                                    shadowElevation = 0.dp
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -1045,7 +1045,7 @@ private fun NeteaseDirectSettingsSection(
                                     .clickable { onUpdateNeteaseQuality(level) },
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                                shadowElevation = if (selected) 1.dp else 0.dp
+                                shadowElevation = 0.dp
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -1793,7 +1793,7 @@ private fun BackupRestoreConfirmDialog(
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier

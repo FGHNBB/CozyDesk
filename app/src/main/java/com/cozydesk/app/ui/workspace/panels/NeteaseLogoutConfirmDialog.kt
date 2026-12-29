@@ -115,7 +115,7 @@ fun NeteaseLogoutConfirmDialog(
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, warningAccent.copy(alpha = 0.32f)),
-            shadowElevation = 8.dp
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier

@@ -177,7 +177,7 @@ fun MusicStationDrawer(
         shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
         border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 4.dp
+        shadowElevation = 0.dp
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -645,7 +645,7 @@ private fun SourceSwitcherCapsule(
                         .clickable { onSelectSource(source) },
                     shape = RoundedCornerShape(9.dp),
                     color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                    shadowElevation = if (selected) 1.dp else 0.dp
+                    shadowElevation = 0.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(

@@ -102,7 +102,7 @@ fun FloatingTopBar(
                     shape = RoundedCornerShape(22.dp),
                     color = deskColors.surfaceCard,
                     border = BorderStroke(1.dp, deskColors.cardBorder),
-                    shadowElevation = 4.dp
+                    shadowElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = if (showCompactLabels) 13.dp else 10.dp),
@@ -292,7 +292,7 @@ fun FloatingTopBar(
                 shape = RoundedCornerShape(22.dp),
                 color = deskColors.surfaceCard,
                 border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 4.dp
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
@@ -319,7 +319,7 @@ fun FloatingTopBar(
                             } else {
                                 null
                             },
-                            shadowElevation = if (selected) 2.dp else 0.dp
+                            shadowElevation = 0.dp
                         ) {
                             Box(
                                 modifier = Modifier.padding(
@@ -350,7 +350,7 @@ fun FloatingTopBar(
                 shape = RoundedCornerShape(22.dp),
                 color = deskColors.surfaceCard,
                 border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 4.dp
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
