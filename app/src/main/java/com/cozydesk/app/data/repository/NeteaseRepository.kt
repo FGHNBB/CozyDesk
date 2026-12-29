@@ -167,6 +167,19 @@ class NeteaseRepository(
     suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>> =
         dataSource.getPlaylistTracks(playlistId)
 
+    suspend fun getPlaylistTracksInBatches(
+        playlistId: Long,
+        initialBatchSize: Int = NeteaseDataSource.INITIAL_PLAYLIST_BATCH_SIZE,
+        remainingBatchSize: Int = NeteaseDataSource.REMAINING_PLAYLIST_BATCH_SIZE,
+        onBatchLoaded: suspend (tracks: List<AudioTrack>, totalCount: Int, isComplete: Boolean) -> Unit
+    ): NeteaseResult<List<AudioTrack>> =
+        dataSource.getPlaylistTracksInBatches(
+            playlistId = playlistId,
+            initialBatchSize = initialBatchSize,
+            remainingBatchSize = remainingBatchSize,
+            onBatchLoaded = onBatchLoaded
+        )
+
     suspend fun getSongLyrics(songId: Long): NeteaseResult<SongLyrics> {
         if (songId <= 0L) {
             return NeteaseResult.Error("无效的网易云曲目 ID")
