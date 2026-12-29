@@ -65,6 +65,7 @@ data class WorkspaceActions(
 
     // === 专注音乐台（Phase 3 本地 SAF 播放控制）===
     val onSelectMusicSource: (MusicSourceType) -> Unit,
+    val onUpdateDefaultMusicSource: (MusicSourceType) -> Unit,
     val onImportMusicFolder: () -> Unit,
     val onImportSingleMusicFiles: () -> Unit,
     val onSelectFolderFilter: (String?) -> Unit,

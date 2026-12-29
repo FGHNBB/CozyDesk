@@ -126,7 +126,9 @@ data class UserPreferences(
     val customWallpaperUseDarkTheme: Boolean = true,
     val staticBackgroundPowerSave: Boolean = false,
     // Issue #9: 全屏专注网易云歌词显示与样式持久化偏好
-    val lyricStyle: LyricStyleConfig = LyricStyleConfig()
+    val lyricStyle: LyricStyleConfig = LyricStyleConfig(),
+    // 专注音乐台开屏默认标签页（默认网易云）
+    val defaultMusicSource: MusicSourceType = MusicSourceType.NETEASE
 ) {
     val deskScene: DeskScene
         get() {
@@ -242,15 +244,20 @@ data class TodayFocusStats(
  * 音乐播放器音源类型（Phase 3 本地 SAF + Phase 4 网易云自建 API）。
  */
 enum class MusicSourceType(val label: String) {
-    LOCAL("本地音乐"),
-    NETEASE("网易云")
+    NETEASE("网易云"),
+    LOCAL("本地音乐");
+
+    companion object {
+        fun fromName(raw: String?): MusicSourceType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NETEASE
+    }
 }
 
 /**
  * 音乐播放器占位状态（Phase 3 接入 Media3）。
  */
 data class MusicPlayerPreviewState(
-    val source: MusicSourceType = MusicSourceType.LOCAL,
+    val source: MusicSourceType = MusicSourceType.NETEASE,
     val trackTitle: String = "午后红茶与旧书页 (Lo-Fi)",
     val artistName: String = "CozyDesk 书桌精选",
     val isPlaying: Boolean = false,
