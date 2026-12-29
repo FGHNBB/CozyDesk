@@ -21,6 +21,7 @@ import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
 import com.cozydesk.app.domain.model.LyricFontWeight
 import com.cozydesk.app.domain.model.LyricStyleConfig
+import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -102,6 +103,9 @@ class UserPreferencesRepository(
         val LYRIC_COLOR_PRESET = stringPreferencesKey("lyric_color_preset")
         val LYRIC_FONT_WEIGHT = stringPreferencesKey("lyric_font_weight")
         val LYRIC_ALPHA = floatPreferencesKey("lyric_alpha")
+
+        // 专注音乐台开屏默认音源（默认网易云）
+        val DEFAULT_MUSIC_SOURCE = stringPreferencesKey("default_music_source")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -146,6 +150,8 @@ class UserPreferencesRepository(
                 alpha = prefs[Keys.LYRIC_ALPHA] ?: LyricStyleConfig.DEFAULT_ALPHA
             ).sanitized()
 
+            val defaultMusicSource = MusicSourceType.fromName(prefs[Keys.DEFAULT_MUSIC_SOURCE])
+
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
@@ -175,7 +181,8 @@ class UserPreferencesRepository(
                 customWallpaperScrimAlpha = customWallpaperScrimAlpha,
                 customWallpaperUseDarkTheme = customWallpaperUseDarkTheme,
                 staticBackgroundPowerSave = staticBackgroundPowerSave,
-                lyricStyle = lyricStyle
+                lyricStyle = lyricStyle,
+                defaultMusicSource = defaultMusicSource
             )
         }
 
@@ -455,6 +462,12 @@ class UserPreferencesRepository(
             prefs[Keys.LYRIC_COLOR_PRESET] = safe.colorPreset.name
             prefs[Keys.LYRIC_FONT_WEIGHT] = safe.fontWeight.name
             prefs[Keys.LYRIC_ALPHA] = safe.alpha
+        }
+    }
+
+    suspend fun setDefaultMusicSource(source: MusicSourceType) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_MUSIC_SOURCE] = source.name
         }
     }
 

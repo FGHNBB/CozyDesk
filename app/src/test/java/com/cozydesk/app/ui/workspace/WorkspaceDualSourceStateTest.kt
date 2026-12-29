@@ -190,4 +190,32 @@ class WorkspaceDualSourceStateTest {
             com.cozydesk.app.domain.model.WorkspaceDestination.entries.take(2)
         )
     }
+
+    @Test
+    fun musicSourceType_defaultsToNeteaseAndOrdersNeteaseBeforeLocal() {
+        assertEquals(
+            listOf(MusicSourceType.NETEASE, MusicSourceType.LOCAL),
+            MusicSourceType.entries
+        )
+        assertEquals(MusicSourceType.NETEASE, UserPreferences().defaultMusicSource)
+        assertEquals(MusicSourceType.NETEASE, MusicPlayerState().source)
+        assertEquals(MusicSourceType.NETEASE, MusicSourceType.fromName(null))
+        assertEquals(MusicSourceType.NETEASE, MusicSourceType.fromName("unknown"))
+        assertEquals(MusicSourceType.LOCAL, MusicSourceType.fromName("local"))
+        assertEquals(MusicSourceType.NETEASE, MusicSourceType.fromName("NETEASE"))
+    }
+
+    @Test
+    fun userPreferencesRepository_persistsDefaultMusicSourceAndDefaultsToNetease() = runBlocking {
+        val store = InMemoryPreferencesDataStore()
+        val repo = UserPreferencesRepository(dataStore = store, cookieCipher = FakeTestCookieCipher())
+
+        assertEquals(MusicSourceType.NETEASE, repo.preferencesFlow.first().defaultMusicSource)
+
+        repo.setDefaultMusicSource(MusicSourceType.LOCAL)
+        assertEquals(MusicSourceType.LOCAL, repo.preferencesFlow.first().defaultMusicSource)
+
+        repo.setDefaultMusicSource(MusicSourceType.NETEASE)
+        assertEquals(MusicSourceType.NETEASE, repo.preferencesFlow.first().defaultMusicSource)
+    }
 }

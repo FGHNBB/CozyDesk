@@ -215,7 +215,7 @@ fun MusicStationDrawer(
                         }
                     }
 
-                    // 双源切换胶囊：本地歌源 | 网易云音乐
+                    // 双源切换胶囊：网易云音乐 | 本地歌源
                     SourceSwitcherCapsule(
                         selectedSource = musicState.source,
                         onSelectSource = onSelectMusicSource
@@ -594,8 +594,8 @@ private fun SourceSwitcherCapsule(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf(
-                MusicSourceType.LOCAL to "本地歌源",
-                MusicSourceType.NETEASE to "网易云音乐"
+                MusicSourceType.NETEASE to "网易云音乐",
+                MusicSourceType.LOCAL to "本地歌源"
             ).forEach { (source, label) ->
                 val selected = selectedSource == source
                 Surface(

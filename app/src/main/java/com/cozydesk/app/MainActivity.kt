@@ -297,6 +297,7 @@ class MainActivity : ComponentActivity() {
                     onRemoveFolder = viewModel::removeFolder,
                     // 专注音乐台
                     onSelectMusicSource = viewModel::selectMusicSource,
+                    onUpdateDefaultMusicSource = viewModel::updateDefaultMusicSource,
                     onImportMusicFolder = ::launchFolderPicker,
                     onImportSingleMusicFiles = ::launchSingleAudioPicker,
                     onSelectFolderFilter = viewModel::selectFolderFilter,

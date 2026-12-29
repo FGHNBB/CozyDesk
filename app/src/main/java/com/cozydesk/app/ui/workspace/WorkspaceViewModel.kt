@@ -114,6 +114,7 @@ class WorkspaceViewModel(
     private var playlistLoadJob: Job? = null
     private var playlistTracksLoadJob: Job? = null
     private var lyricsLoadJob: Job? = null
+    private var hasUserSelectedMusicSource: Boolean = false
 
     private val deskDataFlow = combine(
         taskRepository.observeAllTasks(),
@@ -210,6 +211,9 @@ class WorkspaceViewModel(
         // 启动时从 DataStore 一次性恢复音频音量、白噪音混音偏好以及网易云登录态/公开 UID
         viewModelScope.launch {
             val initialPrefs = preferencesRepository.preferencesFlow.first()
+            if (!hasUserSelectedMusicSource) {
+                musicPlayerController.setSource(initialPrefs.defaultMusicSource)
+            }
             musicPlayerController.setVolume(initialPrefs.musicVolume)
             whiteNoiseMixerEngine.restoreState(
                 enabledIds = initialPrefs.enabledWhiteNoises,
@@ -595,7 +599,15 @@ class WorkspaceViewModel(
     // === 专注音乐台（Media3 本地 SAF 播放控制）===
 
     fun selectMusicSource(source: MusicSourceType) {
+        hasUserSelectedMusicSource = true
         musicPlayerController.setSource(source)
+    }
+
+    fun updateDefaultMusicSource(source: MusicSourceType) {
+        viewModelScope.launch {
+            preferencesRepository.setDefaultMusicSource(source)
+            showNotice("开屏音乐台默认页已设为「${source.label}」")
+        }
     }
 
     fun importMusicFolder(treeUri: Uri) {

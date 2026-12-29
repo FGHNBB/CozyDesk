@@ -89,7 +89,7 @@ enum class PlaybackRepeatMode(val label: String) {
  * 书桌音乐播放器对外暴露的实时状态。
  */
 data class MusicPlayerState(
-    val source: MusicSourceType = MusicSourceType.LOCAL,
+    val source: MusicSourceType = MusicSourceType.NETEASE,
     val playlist: List<AudioTrack> = emptyList(),
     val currentTrack: AudioTrack? = null,
     val currentIndex: Int = -1,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -82,6 +83,7 @@ import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.MusicPlayerState
+import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.UserPreferences
@@ -119,6 +121,7 @@ fun SettingsFullView(
     onCustomWallpaperScrimChange: (Float) -> Unit,
     onCustomWallpaperDarkThemeChange: (Boolean) -> Unit,
     onSetStaticBackgroundPowerSave: (Boolean) -> Unit,
+    onUpdateDefaultMusicSource: (MusicSourceType) -> Unit,
     onImportMusicFolder: () -> Unit,
     onImportSingleMusicFiles: () -> Unit,
     onRescanFolders: () -> Unit,
@@ -281,7 +284,15 @@ fun SettingsFullView(
 
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
 
-                // 3. 本地音乐目录管理（Phase 3 SAF）
+                // 3. 专注音乐台开屏默认音源
+                SettingsDefaultMusicSourceSection(
+                    defaultMusicSource = preferences.defaultMusicSource,
+                    onUpdateDefaultMusicSource = onUpdateDefaultMusicSource
+                )
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // 4. 本地音乐目录管理（Phase 3 SAF）
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -566,6 +577,116 @@ private fun SettingsSwitchRow(
                 uncheckedTrackColor = deskColors.trackInactive
             )
         )
+    }
+}
+
+@Composable
+private fun SettingsDefaultMusicSourceSection(
+    defaultMusicSource: MusicSourceType,
+    onUpdateDefaultMusicSource: (MusicSourceType) -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "专注音乐台",
+            style = MaterialTheme.typography.titleSmall,
+            color = deskColors.primaryAccent
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = deskColors.surfaceCardElevated.copy(alpha = 0.62f),
+            border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.75f))
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                val isCompact = maxWidth < 460.dp
+                val selector: @Composable (Modifier) -> Unit = { capsuleModifier ->
+                    Surface(
+                        modifier = capsuleModifier.height(34.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        color = deskColors.trackInactive.copy(alpha = 0.68f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            MusicSourceType.entries.forEach { source ->
+                                val selected = source == defaultMusicSource
+                                val label = when (source) {
+                                    MusicSourceType.NETEASE -> "网易云音乐"
+                                    MusicSourceType.LOCAL -> "本地歌源"
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onUpdateDefaultMusicSource(source) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
+                                    shadowElevation = if (selected) 1.dp else 0.dp
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) deskColors.primaryAccent else deskColors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isCompact) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column {
+                            Text(
+                                text = "开屏默认启动页",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = deskColors.textPrimary
+                            )
+                            Text(
+                                text = "下次打开应用时专注音乐台默认停留的标签页，不影响当前播放",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = deskColors.textSecondary
+                            )
+                        }
+                        selector(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "开屏默认启动页",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = deskColors.textPrimary
+                            )
+                            Text(
+                                text = "下次打开应用时专注音乐台默认停留的标签页，不影响当前播放",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = deskColors.textSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        selector(Modifier.width(220.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -258,6 +258,7 @@ fun WorkspaceScreen(
                                         onCustomWallpaperScrimChange = actions.onCustomWallpaperScrimChange,
                                         onCustomWallpaperDarkThemeChange = actions.onCustomWallpaperDarkThemeChange,
                                         onSetStaticBackgroundPowerSave = actions.onSetStaticBackgroundPowerSave,
+                                        onUpdateDefaultMusicSource = actions.onUpdateDefaultMusicSource,
                                         onImportMusicFolder = actions.onImportMusicFolder,
                                         onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
                                         onRescanFolders = actions.onRescanFolders,
