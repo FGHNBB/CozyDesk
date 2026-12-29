@@ -1,5 +1,6 @@
 package com.cozydesk.app.domain.model
 
+import kotlinx.serialization.Serializable
 import java.net.URLDecoder
 
 /**
@@ -184,6 +185,109 @@ data class WhiteNoiseState(
 
     fun trackOf(id: WhiteNoiseId): WhiteNoiseTrack =
         tracks.firstOrNull { it.id == id } ?: WhiteNoiseTrack(id)
+
+    fun toSnapshot(): WhiteNoiseSnapshot {
+        val enabled = tracks.filter { it.isEnabled }.map { it.id.id }.toSet()
+        val volumes = tracks.associate { it.id.id to it.volume.coerceIn(0f, 1f) }
+        return WhiteNoiseSnapshot(
+            enabledIds = enabled,
+            volumes = volumes,
+            masterVolume = masterVolume.coerceIn(0f, 1f)
+        )
+    }
+}
+
+/**
+ * 白噪音混音快照（用于一键关闭/恢复以及预设槽位持久化）。
+ */
+@Serializable
+data class WhiteNoiseSnapshot(
+    val enabledIds: Set<String> = emptySet(),
+    val volumes: Map<String, Float> = emptyMap(),
+    val masterVolume: Float = 0.7f
+) {
+    val hasActiveTrack: Boolean
+        get() = enabledIds.isNotEmpty()
+
+    fun sanitized(): WhiteNoiseSnapshot? {
+        val validIds = WhiteNoiseId.entries.map { it.id }.toSet()
+        val cleanEnabled = enabledIds.filter { it in validIds }.toSet()
+        val cleanVolumes = volumes.entries
+            .filter { (id, v) -> id in validIds && v.isFinite() }
+            .associate { (id, v) -> id to v.coerceIn(0f, 1f) }
+        val cleanMaster = if (masterVolume.isFinite()) masterVolume.coerceIn(0f, 1f) else 0.7f
+        return if (cleanEnabled.isEmpty()) {
+            null
+        } else {
+            WhiteNoiseSnapshot(
+                enabledIds = cleanEnabled,
+                volumes = cleanVolumes,
+                masterVolume = cleanMaster
+            )
+        }
+    }
+}
+
+/**
+ * 单槽位白噪音预设（5 槽位默认全部置空，绝不自动覆盖，仅响应用户手动「保存 / 清空」）。
+ */
+@Serializable
+data class WhiteNoisePresetSlot(
+    val index: Int,
+    val enabledIds: Set<String> = emptySet(),
+    val volumes: Map<String, Float> = emptyMap(),
+    val masterVolume: Float = 0.7f
+) {
+    val isEmpty: Boolean
+        get() = enabledIds.isEmpty()
+
+    val label: String
+        get() = "预设 ${index + 1}"
+
+    val summary: String
+        get() {
+            if (isEmpty) return "空槽位"
+            val names = WhiteNoiseId.entries
+                .filter { it.id in enabledIds }
+                .map { it.displayName }
+            return when {
+                names.isEmpty() -> "空槽位"
+                names.size <= 2 -> names.joinToString(" · ")
+                else -> "${names[0]} 等 ${names.size} 路"
+            }
+        }
+
+    fun toSnapshot(): WhiteNoiseSnapshot? =
+        WhiteNoiseSnapshot(
+            enabledIds = enabledIds,
+            volumes = volumes,
+            masterVolume = masterVolume
+        ).sanitized()
+
+    companion object {
+        const val SLOT_COUNT: Int = 5
+
+        fun emptySlots(): List<WhiteNoisePresetSlot> =
+            List(SLOT_COUNT) { index -> WhiteNoisePresetSlot(index = index) }
+
+        fun sanitizeList(raw: List<WhiteNoisePresetSlot>): List<WhiteNoisePresetSlot> {
+            val byIndex = raw.associateBy { it.index }
+            return List(SLOT_COUNT) { index ->
+                val item = byIndex[index]
+                val clean = item?.toSnapshot()
+                if (clean == null) {
+                    WhiteNoisePresetSlot(index = index)
+                } else {
+                    WhiteNoisePresetSlot(
+                        index = index,
+                        enabledIds = clean.enabledIds,
+                        volumes = clean.volumes,
+                        masterVolume = clean.masterVolume
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**

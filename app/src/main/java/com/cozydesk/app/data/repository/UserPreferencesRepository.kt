@@ -24,6 +24,8 @@ import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
+import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
+import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -106,6 +108,11 @@ class UserPreferencesRepository(
 
         // 专注音乐台开屏默认音源（默认网易云）
         val DEFAULT_MUSIC_SOURCE = stringPreferencesKey("default_music_source")
+
+        // 白噪音 5 槽位预设（默认置空、不自动保存）、上次选中槽位及一键关闭前的临时快照
+        val WHITE_NOISE_PRESETS = stringPreferencesKey("white_noise_presets")
+        val ACTIVE_WHITE_NOISE_PRESET_SLOT = intPreferencesKey("active_white_noise_preset_slot")
+        val LAST_WHITE_NOISE_TOGGLE_SNAPSHOT = stringPreferencesKey("last_white_noise_toggle_snapshot")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -151,6 +158,12 @@ class UserPreferencesRepository(
             ).sanitized()
 
             val defaultMusicSource = MusicSourceType.fromName(prefs[Keys.DEFAULT_MUSIC_SOURCE])
+            val whiteNoisePresets = decodeWhiteNoisePresets(prefs[Keys.WHITE_NOISE_PRESETS])
+            val activeWhiteNoisePresetSlot = prefs[Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT]
+                ?.takeIf { it in 0 until WhiteNoisePresetSlot.SLOT_COUNT }
+            val lastWhiteNoiseToggleSnapshot = decodeWhiteNoiseSnapshot(
+                prefs[Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT]
+            )
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
@@ -182,7 +195,10 @@ class UserPreferencesRepository(
                 customWallpaperUseDarkTheme = customWallpaperUseDarkTheme,
                 staticBackgroundPowerSave = staticBackgroundPowerSave,
                 lyricStyle = lyricStyle,
-                defaultMusicSource = defaultMusicSource
+                defaultMusicSource = defaultMusicSource,
+                whiteNoisePresets = whiteNoisePresets,
+                activeWhiteNoisePresetSlot = activeWhiteNoisePresetSlot,
+                lastWhiteNoiseToggleSnapshot = lastWhiteNoiseToggleSnapshot
             )
         }
 
@@ -345,6 +361,67 @@ class UserPreferencesRepository(
     suspend fun turnOffAllWhiteNoises() {
         dataStore.edit { prefs ->
             prefs[Keys.ENABLED_WHITE_NOISES] = emptySet()
+        }
+    }
+
+    suspend fun applyWhiteNoiseSnapshot(snapshot: WhiteNoiseSnapshot) {
+        val clean = snapshot.sanitized()
+        dataStore.edit { prefs ->
+            if (clean == null) {
+                prefs[Keys.ENABLED_WHITE_NOISES] = emptySet()
+            } else {
+                prefs[Keys.ENABLED_WHITE_NOISES] = clean.enabledIds
+                val mergedVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES]).toMutableMap()
+                mergedVolumes.putAll(clean.volumes)
+                prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(mergedVolumes)
+                prefs[Keys.WHITE_NOISE_MASTER_VOLUME] = clean.masterVolume.coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    suspend fun setLastWhiteNoiseToggleSnapshot(snapshot: WhiteNoiseSnapshot?) {
+        val clean = snapshot?.sanitized()
+        dataStore.edit { prefs ->
+            if (clean == null) {
+                prefs.remove(Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT)
+            } else {
+                prefs[Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT] = cookieJson.encodeToString(clean)
+            }
+        }
+    }
+
+    suspend fun saveWhiteNoisePreset(slotIndex: Int, snapshot: WhiteNoiseSnapshot) {
+        if (slotIndex !in 0 until WhiteNoisePresetSlot.SLOT_COUNT) return
+        val clean = snapshot.sanitized() ?: return
+        dataStore.edit { prefs ->
+            val current = decodeWhiteNoisePresets(prefs[Keys.WHITE_NOISE_PRESETS]).toMutableList()
+            current[slotIndex] = WhiteNoisePresetSlot(
+                index = slotIndex,
+                enabledIds = clean.enabledIds,
+                volumes = clean.volumes,
+                masterVolume = clean.masterVolume
+            )
+            prefs[Keys.WHITE_NOISE_PRESETS] = cookieJson.encodeToString(current)
+            prefs[Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT] = slotIndex
+        }
+    }
+
+    suspend fun clearWhiteNoisePreset(slotIndex: Int) {
+        if (slotIndex !in 0 until WhiteNoisePresetSlot.SLOT_COUNT) return
+        dataStore.edit { prefs ->
+            val current = decodeWhiteNoisePresets(prefs[Keys.WHITE_NOISE_PRESETS]).toMutableList()
+            current[slotIndex] = WhiteNoisePresetSlot(index = slotIndex)
+            prefs[Keys.WHITE_NOISE_PRESETS] = cookieJson.encodeToString(current)
+        }
+    }
+
+    suspend fun setActiveWhiteNoisePresetSlot(slotIndex: Int?) {
+        dataStore.edit { prefs ->
+            if (slotIndex == null || slotIndex !in 0 until WhiteNoisePresetSlot.SLOT_COUNT) {
+                prefs.remove(Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT)
+            } else {
+                prefs[Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT] = slotIndex
+            }
         }
     }
 
@@ -576,5 +653,20 @@ class UserPreferencesRepository(
         return volumes.entries.map { (id, volume) ->
             "$id=${volume.coerceIn(0f, 1f)}"
         }.toSet()
+    }
+
+    private fun decodeWhiteNoisePresets(rawJson: String?): List<WhiteNoisePresetSlot> {
+        if (rawJson.isNullOrBlank()) return WhiteNoisePresetSlot.emptySlots()
+        val parsed = runCatching {
+            cookieJson.decodeFromString<List<WhiteNoisePresetSlot>>(rawJson)
+        }.getOrDefault(emptyList())
+        return WhiteNoisePresetSlot.sanitizeList(parsed)
+    }
+
+    private fun decodeWhiteNoiseSnapshot(rawJson: String?): WhiteNoiseSnapshot? {
+        if (rawJson.isNullOrBlank()) return null
+        return runCatching {
+            cookieJson.decodeFromString<WhiteNoiseSnapshot>(rawJson)
+        }.getOrNull()?.sanitized()
     }
 }

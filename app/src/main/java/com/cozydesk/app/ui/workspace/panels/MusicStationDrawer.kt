@@ -42,7 +42,9 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -61,6 +63,8 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -69,6 +73,7 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +100,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -105,6 +111,8 @@ import com.cozydesk.app.domain.model.NeteasePlaylist
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PlaybackRepeatMode
 import com.cozydesk.app.domain.model.WhiteNoiseId
+import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
+import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.domain.model.WhiteNoiseTrack
 import com.cozydesk.app.domain.model.formatAudioDuration
@@ -143,7 +151,13 @@ fun MusicStationDrawer(
     onToggleWhiteNoise: (WhiteNoiseId) -> Unit,
     onWhiteNoiseVolumeChange: (WhiteNoiseId, Float) -> Unit,
     onWhiteNoiseMasterVolumeChange: (Float) -> Unit,
-    onTurnOffAllWhiteNoise: () -> Unit,
+    onToggleAllWhiteNoise: () -> Unit,
+    whiteNoisePresets: List<WhiteNoisePresetSlot>,
+    activeWhiteNoisePresetSlot: Int?,
+    lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot?,
+    onSelectWhiteNoisePreset: (Int) -> Unit,
+    onSaveWhiteNoisePreset: (Int) -> Unit,
+    onClearWhiteNoisePreset: (Int) -> Unit,
     onOpenNeteaseQrLogin: () -> Unit,
     onSelectNeteasePlaylist: (Long) -> Unit,
     onRefreshNeteasePlaylists: () -> Unit,
@@ -244,10 +258,16 @@ fun MusicStationDrawer(
             item(key = "white_noise_section") {
                 WhiteNoiseMixerSection(
                     state = whiteNoiseState,
+                    presets = whiteNoisePresets,
+                    activePresetSlot = activeWhiteNoisePresetSlot,
+                    lastToggleSnapshot = lastWhiteNoiseToggleSnapshot,
                     onToggleNoise = onToggleWhiteNoise,
                     onVolumeChange = onWhiteNoiseVolumeChange,
                     onMasterVolumeChange = onWhiteNoiseMasterVolumeChange,
-                    onTurnOffAll = onTurnOffAllWhiteNoise
+                    onToggleAll = onToggleAllWhiteNoise,
+                    onSelectPreset = onSelectWhiteNoisePreset,
+                    onSavePreset = onSaveWhiteNoisePreset,
+                    onClearPreset = onClearWhiteNoisePreset
                 )
             }
 
@@ -1547,15 +1567,26 @@ private fun LocalMusicPlayerSection(
 @Composable
 private fun WhiteNoiseMixerSection(
     state: WhiteNoiseState,
+    presets: List<WhiteNoisePresetSlot>,
+    activePresetSlot: Int?,
+    lastToggleSnapshot: WhiteNoiseSnapshot?,
     onToggleNoise: (WhiteNoiseId) -> Unit,
     onVolumeChange: (WhiteNoiseId, Float) -> Unit,
     onMasterVolumeChange: (Float) -> Unit,
-    onTurnOffAll: () -> Unit
+    onToggleAll: () -> Unit,
+    onSelectPreset: (Int) -> Unit,
+    onSavePreset: (Int) -> Unit,
+    onClearPreset: (Int) -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
     val orderedTracks = remember(state.tracks) {
         WhiteNoiseId.entries.map { id -> state.trackOf(id) }
     }
+    var presetMenuExpanded by remember { mutableStateOf(false) }
+
+    val activeSlot = activePresetSlot?.let { idx -> presets.getOrNull(idx) }
+    val canRestore = lastToggleSnapshot?.hasActiveTrack == true || (activeSlot != null && !activeSlot.isEmpty)
+    val toggleEnabled = state.hasActiveTrack || canRestore
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1563,56 +1594,147 @@ private fun WhiteNoiseMixerSection(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.GraphicEq,
                 contentDescription = null,
                 tint = deskColors.secondaryAccent,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "自然白噪音混音",
+                text = "自然白噪音",
                 style = MaterialTheme.typography.titleSmall,
                 color = deskColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
 
+            // 一键切换：有播放 -> 一键关闭并记忆快照；静音 -> 一键恢复上次状态
             Surface(
-                onClick = onTurnOffAll,
-                enabled = state.hasActiveTrack,
+                onClick = onToggleAll,
+                enabled = toggleEnabled,
                 shape = RoundedCornerShape(10.dp),
-                color = if (state.hasActiveTrack) {
-                    deskColors.secondaryAccent.copy(alpha = 0.18f)
-                } else {
-                    deskColors.trackInactive.copy(alpha = 0.50f)
+                color = when {
+                    state.hasActiveTrack -> deskColors.secondaryAccent.copy(alpha = 0.18f)
+                    canRestore -> deskColors.primaryAccent.copy(alpha = 0.16f)
+                    else -> deskColors.trackInactive.copy(alpha = 0.50f)
                 }
             ) {
+                val contentTint = when {
+                    state.hasActiveTrack -> deskColors.secondaryAccent
+                    canRestore -> deskColors.primaryAccent
+                    else -> deskColors.textSecondary.copy(alpha = 0.55f)
+                }
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = "一键关闭白噪音",
-                        tint = if (state.hasActiveTrack) {
-                            deskColors.secondaryAccent
+                        imageVector = if (state.hasActiveTrack) {
+                            Icons.Rounded.PowerSettingsNew
                         } else {
-                            deskColors.textSecondary.copy(alpha = 0.55f)
+                            Icons.Rounded.Restore
                         },
+                        contentDescription = if (state.hasActiveTrack) "一键关闭白噪音" else "一键恢复白噪音",
+                        tint = contentTint,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "一键关闭",
+                        text = if (state.hasActiveTrack) "关闭" else "恢复",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (state.hasActiveTrack) {
-                            deskColors.secondaryAccent
+                        color = contentTint,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // 紧凑型 5 槽位预设菜单按钮（位于一键切换按钮右侧）
+            Box {
+                val presetHighlighted = presetMenuExpanded || activePresetSlot != null
+                Surface(
+                    onClick = { presetMenuExpanded = true },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (presetHighlighted) {
+                        deskColors.surfaceCardElevated
+                    } else {
+                        deskColors.trackInactive.copy(alpha = 0.55f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (presetMenuExpanded) {
+                            deskColors.secondaryAccent.copy(alpha = 0.65f)
                         } else {
-                            deskColors.textSecondary.copy(alpha = 0.55f)
+                            deskColors.cardBorder.copy(alpha = 0.72f)
                         }
                     )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmarks,
+                            contentDescription = "白噪音预设",
+                            tint = if (presetHighlighted) deskColors.secondaryAccent else deskColors.textSecondary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = activePresetSlot?.let { "预设${it + 1}" } ?: "预设",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (presetHighlighted) deskColors.textPrimary else deskColors.textSecondary,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = null,
+                            tint = deskColors.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = presetMenuExpanded,
+                    onDismissRequest = { presetMenuExpanded = false },
+                    offset = DpOffset(0.dp, 6.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = deskColors.surfaceCard,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, deskColors.cardBorder),
+                    modifier = Modifier.width(276.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "白噪音预设 · 手动保存",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deskColors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                        presets.forEach { slot ->
+                            WhiteNoisePresetMenuRow(
+                                slot = slot,
+                                isSelected = activePresetSlot == slot.index,
+                                canSaveCurrent = state.hasActiveTrack,
+                                onSelect = {
+                                    onSelectPreset(slot.index)
+                                    if (!slot.isEmpty) {
+                                        presetMenuExpanded = false
+                                    }
+                                },
+                                onSave = { onSavePreset(slot.index) },
+                                onClear = { onClearPreset(slot.index) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2061,4 +2183,147 @@ private fun whiteNoiseIcon(id: WhiteNoiseId): ImageVector = when (id) {
     WhiteNoiseId.PENCIL -> Icons.Rounded.Edit
     WhiteNoiseId.NIGHT_CRICKETS -> Icons.Rounded.NightsStay
     WhiteNoiseId.CAFE -> Icons.Rounded.LocalCafe
+}
+
+@Composable
+private fun WhiteNoisePresetMenuRow(
+    slot: WhiteNoisePresetSlot,
+    isSelected: Boolean,
+    canSaveCurrent: Boolean,
+    onSelect: () -> Unit,
+    onSave: () -> Unit,
+    onClear: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Surface(
+        onClick = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(13.dp),
+        color = if (isSelected) {
+            deskColors.secondaryAccent.copy(alpha = 0.14f)
+        } else {
+            deskColors.surfaceCardElevated.copy(alpha = 0.52f)
+        },
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) {
+                deskColors.secondaryAccent.copy(alpha = 0.55f)
+            } else {
+                deskColors.cardBorder.copy(alpha = 0.65f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(22.dp),
+                shape = CircleShape,
+                color = if (isSelected) {
+                    deskColors.secondaryAccent
+                } else {
+                    deskColors.trackInactive.copy(alpha = 0.78f)
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${slot.index + 1}",
+                        style = TabularNumberTextStyle.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize
+                        ),
+                        color = if (isSelected) deskColors.onPrimaryAccent else deskColors.textSecondary
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = slot.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = deskColors.textPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = slot.summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (slot.isEmpty) {
+                        deskColors.textSecondary.copy(alpha = 0.68f)
+                    } else {
+                        deskColors.textSecondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // 手动保存按钮
+            Surface(
+                onClick = onSave,
+                enabled = canSaveCurrent,
+                shape = RoundedCornerShape(8.dp),
+                color = if (canSaveCurrent) {
+                    deskColors.primaryAccent.copy(alpha = 0.16f)
+                } else {
+                    deskColors.trackInactive.copy(alpha = 0.45f)
+                }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Save,
+                        contentDescription = "保存到${slot.label}",
+                        tint = if (canSaveCurrent) {
+                            deskColors.primaryAccent
+                        } else {
+                            deskColors.textSecondary.copy(alpha = 0.45f)
+                        },
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "保存",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (canSaveCurrent) {
+                            deskColors.primaryAccent
+                        } else {
+                            deskColors.textSecondary.copy(alpha = 0.45f)
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // 手动清空按钮
+            Surface(
+                onClick = onClear,
+                enabled = !slot.isEmpty,
+                modifier = Modifier.size(26.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = if (!slot.isEmpty) {
+                    deskColors.trackInactive.copy(alpha = 0.72f)
+                } else {
+                    Color.Transparent
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "清空${slot.label}",
+                        tint = if (!slot.isEmpty) {
+                            deskColors.textSecondary
+                        } else {
+                            deskColors.textSecondary.copy(alpha = 0.35f)
+                        },
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
 }

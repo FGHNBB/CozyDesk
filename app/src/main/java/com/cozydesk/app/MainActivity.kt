@@ -313,7 +313,10 @@ class MainActivity : ComponentActivity() {
                     onToggleWhiteNoise = viewModel::toggleWhiteNoise,
                     onWhiteNoiseVolumeChange = viewModel::setWhiteNoiseVolume,
                     onWhiteNoiseMasterVolumeChange = viewModel::setWhiteNoiseMasterVolume,
-                    onTurnOffAllWhiteNoise = viewModel::turnOffAllWhiteNoise,
+                    onToggleAllWhiteNoise = viewModel::toggleAllWhiteNoise,
+                    onSelectWhiteNoisePreset = viewModel::selectWhiteNoisePreset,
+                    onSaveWhiteNoisePreset = viewModel::saveWhiteNoisePreset,
+                    onClearWhiteNoisePreset = viewModel::clearWhiteNoisePreset,
                     // 网易云音乐直连
                     onOpenNeteaseQrLogin = viewModel::openNeteaseQrLogin,
                     onDismissNeteaseQrLogin = viewModel::dismissNeteaseQrLogin,

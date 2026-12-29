@@ -215,11 +215,23 @@ class WorkspaceViewModel(
                 musicPlayerController.setSource(initialPrefs.defaultMusicSource)
             }
             musicPlayerController.setVolume(initialPrefs.musicVolume)
-            whiteNoiseMixerEngine.restoreState(
-                enabledIds = initialPrefs.enabledWhiteNoises,
-                volumes = initialPrefs.whiteNoiseVolumes,
-                masterVolume = initialPrefs.whiteNoiseMasterVolume
-            )
+            val activePresetSnapshot = initialPrefs.activeWhiteNoisePresetSlot
+                ?.let { idx -> initialPrefs.whiteNoisePresets.getOrNull(idx) }
+                ?.toSnapshot()
+            if (activePresetSnapshot != null) {
+                whiteNoiseMixerEngine.restoreState(
+                    enabledIds = activePresetSnapshot.enabledIds,
+                    volumes = activePresetSnapshot.volumes,
+                    masterVolume = activePresetSnapshot.masterVolume
+                )
+                preferencesRepository.applyWhiteNoiseSnapshot(activePresetSnapshot)
+            } else {
+                whiteNoiseMixerEngine.restoreState(
+                    enabledIds = initialPrefs.enabledWhiteNoises,
+                    volumes = initialPrefs.whiteNoiseVolumes,
+                    masterVolume = initialPrefs.whiteNoiseMasterVolume
+                )
+            }
             restoreNeteaseSession(initialPrefs)
         }
 
@@ -726,12 +738,84 @@ class WorkspaceViewModel(
         }
     }
 
-    fun turnOffAllWhiteNoise() {
-        whiteNoiseMixerEngine.turnOffAll()
+    fun toggleAllWhiteNoise() {
+        val currentState = whiteNoiseMixerEngine.state.value
         whiteNoiseTrackPersistJobs.values.forEach { it.cancel() }
         whiteNoiseTrackPersistJobs.clear()
+        whiteNoiseMasterPersistJob?.cancel()
+        whiteNoiseMasterPersistJob = null
+
+        if (currentState.hasActiveTrack) {
+            val snapshot = currentState.toSnapshot().sanitized()
+            whiteNoiseMixerEngine.turnOffAll()
+            viewModelScope.launch {
+                preferencesRepository.setLastWhiteNoiseToggleSnapshot(snapshot)
+                preferencesRepository.turnOffAllWhiteNoises()
+            }
+        } else {
+            viewModelScope.launch {
+                val prefs = preferencesRepository.preferencesFlow.first()
+                val restoreSnapshot = prefs.lastWhiteNoiseToggleSnapshot?.sanitized()
+                    ?: prefs.activeWhiteNoisePresetSlot
+                        ?.let { idx -> prefs.whiteNoisePresets.getOrNull(idx) }
+                        ?.toSnapshot()
+                if (restoreSnapshot == null) {
+                    showNotice("暂无可恢复的白噪音状态")
+                    return@launch
+                }
+                whiteNoiseMixerEngine.restoreState(
+                    enabledIds = restoreSnapshot.enabledIds,
+                    volumes = restoreSnapshot.volumes,
+                    masterVolume = restoreSnapshot.masterVolume
+                )
+                preferencesRepository.applyWhiteNoiseSnapshot(restoreSnapshot)
+            }
+        }
+    }
+
+    fun selectWhiteNoisePreset(slotIndex: Int) {
+        if (slotIndex !in 0 until com.cozydesk.app.domain.model.WhiteNoisePresetSlot.SLOT_COUNT) return
         viewModelScope.launch {
-            preferencesRepository.turnOffAllWhiteNoises()
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val slot = prefs.whiteNoisePresets.getOrNull(slotIndex) ?: return@launch
+            preferencesRepository.setActiveWhiteNoisePresetSlot(slotIndex)
+            val snapshot = slot.toSnapshot()
+            if (snapshot == null) {
+                showNotice("已选中${slot.label}（空槽位，点击「保存」写入当前混音）")
+                return@launch
+            }
+            whiteNoiseTrackPersistJobs.values.forEach { it.cancel() }
+            whiteNoiseTrackPersistJobs.clear()
+            whiteNoiseMasterPersistJob?.cancel()
+            whiteNoiseMasterPersistJob = null
+            whiteNoiseMixerEngine.restoreState(
+                enabledIds = snapshot.enabledIds,
+                volumes = snapshot.volumes,
+                masterVolume = snapshot.masterVolume
+            )
+            preferencesRepository.applyWhiteNoiseSnapshot(snapshot)
+            showNotice("已切换到${slot.label}")
+        }
+    }
+
+    fun saveWhiteNoisePreset(slotIndex: Int) {
+        if (slotIndex !in 0 until com.cozydesk.app.domain.model.WhiteNoisePresetSlot.SLOT_COUNT) return
+        val snapshot = whiteNoiseMixerEngine.state.value.toSnapshot().sanitized()
+        if (snapshot == null) {
+            showNotice("当前没有开启的白噪音，无法保存")
+            return
+        }
+        viewModelScope.launch {
+            preferencesRepository.saveWhiteNoisePreset(slotIndex, snapshot)
+            showNotice("已保存到预设 ${slotIndex + 1}")
+        }
+    }
+
+    fun clearWhiteNoisePreset(slotIndex: Int) {
+        if (slotIndex !in 0 until com.cozydesk.app.domain.model.WhiteNoisePresetSlot.SLOT_COUNT) return
+        viewModelScope.launch {
+            preferencesRepository.clearWhiteNoisePreset(slotIndex)
+            showNotice("已清空预设 ${slotIndex + 1}")
         }
     }
 
