@@ -115,7 +115,7 @@ fun DashboardScreen(
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWide = maxWidth >= 780.dp

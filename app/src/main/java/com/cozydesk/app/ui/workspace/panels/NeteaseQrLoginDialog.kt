@@ -82,7 +82,7 @@ fun NeteaseQrLoginDialog(
             shape = RoundedCornerShape(20.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 8.dp
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier

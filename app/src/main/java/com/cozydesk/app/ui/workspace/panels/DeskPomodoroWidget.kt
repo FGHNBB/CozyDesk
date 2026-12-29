@@ -205,7 +205,7 @@ fun DeskPomodoroWidget(
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCard,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 when {
@@ -1147,7 +1147,7 @@ private fun TaskQuickSelectDialog(
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(
@@ -1354,7 +1354,7 @@ private fun QuickDurationDialog(
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),

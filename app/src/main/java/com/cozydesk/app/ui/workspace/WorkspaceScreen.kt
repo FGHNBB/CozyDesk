@@ -501,7 +501,7 @@ private fun NoticeBannerPill(
         shape = RoundedCornerShape(18.dp),
         color = deskColors.surfaceCardElevated,
         border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.55f)),
-        shadowElevation = 4.dp
+        shadowElevation = 0.dp
     ) {
         Text(
             text = message,
