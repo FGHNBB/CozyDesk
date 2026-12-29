@@ -1005,6 +1005,8 @@ class WorkspaceViewModel(
                             playlists = playlists,
                             selectedPlaylistId = targetPlaylistId,
                             tracks = if (targetPlaylistId == null) emptyList() else it.tracks,
+                            isLoadingMoreTracks = false,
+                            totalPlaylistTrackCount = if (targetPlaylistId == null) 0 else it.totalPlaylistTrackCount,
                             isLoadingPlaylists = false,
                             errorMessage = null,
                             isRiskControlError = false
@@ -1027,21 +1029,58 @@ class WorkspaceViewModel(
             it.copy(
                 selectedPlaylistId = playlistId,
                 isLoadingTracks = true,
+                isLoadingMoreTracks = false,
+                totalPlaylistTrackCount = 0,
                 errorMessage = null,
                 isRiskControlError = false
             )
         }
         playlistTracksLoadJob = viewModelScope.launch {
-            when (val result = neteaseRepository.getPlaylistTracks(playlistId)) {
-                is NeteaseResult.Error -> {
+            var hasRenderedFirstBatch = false
+            var loadedCount = 0
+            val result = neteaseRepository.getPlaylistTracksInBatches(
+                playlistId = playlistId,
+                onBatchLoaded = { tracks, totalCount, isComplete ->
+                    if (neteaseUiState.value.selectedPlaylistId != playlistId) return@getPlaylistTracksInBatches
+                    hasRenderedFirstBatch = true
+                    loadedCount = tracks.size
                     neteaseUiState.update {
                         it.copy(
+                            tracks = tracks,
                             isLoadingTracks = false,
-                            errorMessage = result.message,
-                            isRiskControlError = result.isRiskControl
+                            isLoadingMoreTracks = !isComplete,
+                            totalPlaylistTrackCount = totalCount,
+                            errorMessage = null,
+                            isRiskControlError = false
                         )
                     }
-                    showNotice(result.message)
+                    musicPlayerController.setNeteaseTracks(tracks)
+                }
+            )
+            if (neteaseUiState.value.selectedPlaylistId != playlistId) return@launch
+            when (result) {
+                is NeteaseResult.Error -> {
+                    if (hasRenderedFirstBatch) {
+                        // 首批已渲染，后台补齐失败时保留现有曲目与可播队列，避免打断当前列表
+                        neteaseUiState.update {
+                            it.copy(
+                                isLoadingTracks = false,
+                                isLoadingMoreTracks = false
+                            )
+                        }
+                        showNotice("已加载前 $loadedCount 首，剩余曲目加载失败：${result.message}")
+                    } else {
+                        neteaseUiState.update {
+                            it.copy(
+                                isLoadingTracks = false,
+                                isLoadingMoreTracks = false,
+                                totalPlaylistTrackCount = 0,
+                                errorMessage = result.message,
+                                isRiskControlError = result.isRiskControl
+                            )
+                        }
+                        showNotice(result.message)
+                    }
                 }
 
                 is NeteaseResult.Success -> {
@@ -1050,6 +1089,8 @@ class WorkspaceViewModel(
                         it.copy(
                             tracks = tracks,
                             isLoadingTracks = false,
+                            isLoadingMoreTracks = false,
+                            totalPlaylistTrackCount = maxOf(it.totalPlaylistTrackCount, tracks.size),
                             errorMessage = null,
                             isRiskControlError = false
                         )
@@ -1085,6 +1126,8 @@ class WorkspaceViewModel(
                     playlists = emptyList(),
                     selectedPlaylistId = null,
                     tracks = emptyList(),
+                    isLoadingMoreTracks = false,
+                    totalPlaylistTrackCount = 0,
                     errorMessage = null,
                     isRiskControlError = false
                 )

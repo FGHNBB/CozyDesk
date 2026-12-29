@@ -517,7 +517,14 @@ fun MusicStationDrawer(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "${neteaseState.tracks.size} 首",
+                                text = if (
+                                    neteaseState.isLoadingMoreTracks &&
+                                    neteaseState.totalPlaylistTrackCount > neteaseState.tracks.size
+                                ) {
+                                    "${neteaseState.tracks.size}/${neteaseState.totalPlaylistTrackCount} 首"
+                                } else {
+                                    "${neteaseState.tracks.size} 首"
+                                },
                                 style = TabularNumberTextStyle.copy(
                                     fontSize = MaterialTheme.typography.labelSmall.fontSize
                                 ),
@@ -566,6 +573,18 @@ fun MusicStationDrawer(
                                 isPlaying = isCurrent && musicState.isPlaying,
                                 onClick = { onPlayNeteaseTrack(track) }
                             )
+                        }
+                        if (neteaseState.isLoadingMoreTracks) {
+                            item(key = "netease_tracks_loading_more") {
+                                val message = if (
+                                    neteaseState.totalPlaylistTrackCount > neteaseState.tracks.size
+                                ) {
+                                    "正在后台加载剩余曲目 (${neteaseState.tracks.size}/${neteaseState.totalPlaylistTrackCount})…"
+                                } else {
+                                    "正在后台加载剩余曲目…"
+                                }
+                                NeteaseLoadingRowCard(message = message)
+                            }
                         }
                     }
                 }

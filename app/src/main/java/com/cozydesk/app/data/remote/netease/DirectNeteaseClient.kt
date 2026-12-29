@@ -12,6 +12,7 @@ import com.cozydesk.app.domain.model.SongLyrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -88,7 +89,21 @@ class DirectNeteaseClient(
         }
 
     override suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>> =
-        withContext(Dispatchers.IO) {
+        getPlaylistTracksInBatches(
+            playlistId = playlistId,
+            initialBatchSize = NeteaseDataSource.INITIAL_PLAYLIST_BATCH_SIZE,
+            remainingBatchSize = NeteaseDataSource.REMAINING_PLAYLIST_BATCH_SIZE,
+            onBatchLoaded = { _, _, _ -> }
+        )
+
+    override suspend fun getPlaylistTracksInBatches(
+        playlistId: Long,
+        initialBatchSize: Int,
+        remainingBatchSize: Int,
+        onBatchLoaded: suspend (tracks: List<AudioTrack>, totalCount: Int, isComplete: Boolean) -> Unit
+    ): NeteaseResult<List<AudioTrack>> {
+        val callerContext = coroutineContext
+        return withContext(Dispatchers.IO) {
             val detailPayload = buildJsonObject {
                 put("id", playlistId)
                 put("n", 1000)
@@ -104,13 +119,21 @@ class DirectNeteaseClient(
                 is NeteaseResult.Success -> parsed.data
             }
             if (trackIds.isEmpty()) {
+                withContext(callerContext) {
+                    onBatchLoaded(emptyList(), 0, true)
+                }
                 return@withContext NeteaseResult.Success(emptyList())
             }
 
             val playlistName = NeteaseResponseParser.parsePlaylistName(detailRaw.body) ?: "网易云歌单"
-            val trackMap = LinkedHashMap<Long, AudioTrack>(trackIds.size)
+            val batches = buildPlaylistIdBatches(
+                trackIds = trackIds,
+                initialBatchSize = initialBatchSize,
+                remainingBatchSize = remainingBatchSize
+            )
+            val loadedTracks = ArrayList<AudioTrack>(trackIds.size)
 
-            for (chunk in trackIds.chunked(SONG_DETAIL_CHUNK_SIZE)) {
+            for ((batchIndex, chunk) in batches.withIndex()) {
                 val cJson = chunk.joinToString(prefix = "[", postfix = "]") { id ->
                     "{\"id\":$id}"
                 }
@@ -131,15 +154,24 @@ class DirectNeteaseClient(
                     is NeteaseResult.Error -> return@withContext parsed
                     is NeteaseResult.Success -> parsed.data
                 }
+                val chunkMap = HashMap<Long, AudioTrack>(chunkTracks.size * 2)
                 for (track in chunkTracks) {
                     val key = track.neteaseId ?: track.id
-                    trackMap[key] = track
+                    chunkMap[key] = track
+                }
+                for (id in chunk) {
+                    chunkMap[id]?.let { loadedTracks.add(it) }
+                }
+                val isComplete = batchIndex == batches.lastIndex
+                val snapshot = loadedTracks.toList()
+                withContext(callerContext) {
+                    onBatchLoaded(snapshot, trackIds.size, isComplete)
                 }
             }
 
-            val orderedTracks = trackIds.mapNotNull { id -> trackMap[id] }
-            NeteaseResult.Success(orderedTracks)
+            NeteaseResult.Success(loadedTracks.toList())
         }
+    }
 
     override suspend fun resolveSongUrl(
         songId: Long,
@@ -278,7 +310,26 @@ class DirectNeteaseClient(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
         private const val TIMEOUT_SECONDS: Long = 15L
-        private const val SONG_DETAIL_CHUNK_SIZE: Int = 200
+
+        internal fun buildPlaylistIdBatches(
+            trackIds: List<Long>,
+            initialBatchSize: Int = NeteaseDataSource.INITIAL_PLAYLIST_BATCH_SIZE,
+            remainingBatchSize: Int = NeteaseDataSource.REMAINING_PLAYLIST_BATCH_SIZE
+        ): List<List<Long>> {
+            if (trackIds.isEmpty()) return emptyList()
+            val safeInitial = initialBatchSize.coerceAtLeast(1)
+            val safeRemaining = remainingBatchSize.coerceAtLeast(1)
+            if (trackIds.size <= safeInitial) return listOf(trackIds)
+            val result = ArrayList<List<Long>>()
+            result.add(trackIds.subList(0, safeInitial))
+            var offset = safeInitial
+            while (offset < trackIds.size) {
+                val end = (offset + safeRemaining).coerceAtMost(trackIds.size)
+                result.add(trackIds.subList(offset, end))
+                offset = end
+            }
+            return result
+        }
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)

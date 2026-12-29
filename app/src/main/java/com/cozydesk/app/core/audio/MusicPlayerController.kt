@@ -299,9 +299,24 @@ class MusicPlayerController(
             if (isReleased) return@runOnMain
             neteaseTracks = tracks
 
+            // 若后台分批加载为当前正在播放的同一张网易云歌单补齐了后续曲目，
+            // 无缝扩展活跃播放队列（不打断当前播放流），确保随机/切歌覆盖完整歌单。
+            val matchedActiveIndex = resolveExpandedNeteaseQueueIndex(
+                activePlaybackSource = activePlaybackSource,
+                activeTrack = activeNeteaseTrack,
+                updatedTracks = tracks
+            )
+            if (matchedActiveIndex >= 0) {
+                activePlaybackQueue = tracks
+                activePlaybackIndex = matchedActiveIndex
+            }
+
             _state.update { state ->
                 if (state.source != MusicSourceType.NETEASE) {
-                    state
+                    state.copy(
+                        localTrackCount = localTracks.size,
+                        activeQueueSize = activePlaybackQueue.size
+                    )
                 } else {
                     val existingTrack = state.currentTrack
                     val resolvedTrack = existingTrack ?: tracks.firstOrNull()
@@ -1503,5 +1518,26 @@ class MusicPlayerController(
         private const val POSITION_POLL_INTERVAL_MS = 500L
         private const val DEFAULT_MAX_CONSECUTIVE_SKIPS = 10
         private const val CIRCUIT_BREAKER_NOTICE = "连续跳过多首不可播曲目，已暂停播放"
+
+        internal fun resolveExpandedNeteaseQueueIndex(
+            activePlaybackSource: TrackSource,
+            activeTrack: AudioTrack?,
+            updatedTracks: List<AudioTrack>
+        ): Int {
+            if (activePlaybackSource != TrackSource.NETEASE) return -1
+            val current = activeTrack ?: return -1
+            if (updatedTracks.isEmpty()) return -1
+            val currentFolder = current.folderUri
+            if (currentFolder.isBlank() || updatedTracks.first().folderUri != currentFolder) {
+                return -1
+            }
+            return updatedTracks.indexOfFirst { candidate ->
+                if (current.neteaseId != null && candidate.neteaseId != null) {
+                    candidate.neteaseId == current.neteaseId
+                } else {
+                    candidate.uri.isNotBlank() && candidate.uri == current.uri
+                }
+            }
+        }
     }
 }

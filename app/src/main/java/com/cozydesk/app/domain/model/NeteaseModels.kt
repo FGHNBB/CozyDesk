@@ -122,6 +122,8 @@ data class NeteaseUiState(
     val tracks: List<AudioTrack> = emptyList(),
     val isLoadingPlaylists: Boolean = false,
     val isLoadingTracks: Boolean = false,
+    val isLoadingMoreTracks: Boolean = false,
+    val totalPlaylistTrackCount: Int = 0,
     val errorMessage: String? = null,
     val isRiskControlError: Boolean = false,
     val isQrDialogOpen: Boolean = false,

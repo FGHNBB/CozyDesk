@@ -18,6 +18,23 @@ interface NeteaseDataSource {
     suspend fun getAccountInfo(): NeteaseResult<NeteaseAccountState>
     suspend fun getUserPlaylists(uid: Long): NeteaseResult<List<NeteasePlaylist>>
     suspend fun getPlaylistTracks(playlistId: Long): NeteaseResult<List<AudioTrack>>
+    suspend fun getPlaylistTracksInBatches(
+        playlistId: Long,
+        initialBatchSize: Int = INITIAL_PLAYLIST_BATCH_SIZE,
+        remainingBatchSize: Int = REMAINING_PLAYLIST_BATCH_SIZE,
+        onBatchLoaded: suspend (tracks: List<AudioTrack>, totalCount: Int, isComplete: Boolean) -> Unit
+    ): NeteaseResult<List<AudioTrack>> {
+        val result = getPlaylistTracks(playlistId)
+        if (result is NeteaseResult.Success) {
+            onBatchLoaded(result.data, result.data.size, true)
+        }
+        return result
+    }
     suspend fun resolveSongUrl(songId: Long, level: NeteaseQualityLevel): NeteaseResult<NeteaseStreamInfo>
     suspend fun getSongLyrics(songId: Long): NeteaseResult<SongLyrics>
+
+    companion object {
+        const val INITIAL_PLAYLIST_BATCH_SIZE: Int = 100
+        const val REMAINING_PLAYLIST_BATCH_SIZE: Int = 200
+    }
 }
