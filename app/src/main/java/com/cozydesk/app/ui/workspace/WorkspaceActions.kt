@@ -78,11 +78,14 @@ data class WorkspaceActions(
     val onCycleRepeatMode: () -> Unit,
     val onMusicVolumeChange: (Float) -> Unit,
 
-    // === 自然白噪音混音器（Phase 3 6 路独立混音）===
+    // === 自然白噪音混音器（Phase 3 6 路独立混音 + 一键切换 + 5 预设槽位）===
     val onToggleWhiteNoise: (WhiteNoiseId) -> Unit,
     val onWhiteNoiseVolumeChange: (WhiteNoiseId, Float) -> Unit,
     val onWhiteNoiseMasterVolumeChange: (Float) -> Unit,
-    val onTurnOffAllWhiteNoise: () -> Unit,
+    val onToggleAllWhiteNoise: () -> Unit,
+    val onSelectWhiteNoisePreset: (Int) -> Unit,
+    val onSaveWhiteNoisePreset: (Int) -> Unit,
+    val onClearWhiteNoisePreset: (Int) -> Unit,
 
     // === 网易云音乐直连（Phase 4）===
     val onOpenNeteaseQrLogin: () -> Unit,

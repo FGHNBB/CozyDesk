@@ -128,7 +128,11 @@ data class UserPreferences(
     // Issue #9: 全屏专注网易云歌词显示与样式持久化偏好
     val lyricStyle: LyricStyleConfig = LyricStyleConfig(),
     // 专注音乐台开屏默认标签页（默认网易云）
-    val defaultMusicSource: MusicSourceType = MusicSourceType.NETEASE
+    val defaultMusicSource: MusicSourceType = MusicSourceType.NETEASE,
+    // 白噪音 5 个手动预设槽位（默认全部置空、不自动保存）、上次选中槽位与一键关闭前的恢复快照
+    val whiteNoisePresets: List<WhiteNoisePresetSlot> = WhiteNoisePresetSlot.emptySlots(),
+    val activeWhiteNoisePresetSlot: Int? = null,
+    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null
 ) {
     val deskScene: DeskScene
         get() {
