@@ -82,7 +82,7 @@ import kotlin.math.roundToInt
 /**
  * 纯净全屏专注覆盖层：
  * - 隐藏导航栏、顶栏与音乐台，仅保留底层完整温馨书房场景；
- * - 右上角自动呈现播放中网易云歌曲的同步双语歌词，并提供「歌词」样式调节卡片；
+ * - 右上角自动呈现播放中网易云歌曲的同步双语歌词，轻点歌词即可隐藏，隐藏后点右上角「显示歌词」按钮即可恢复；
  * - 底部书桌处呈现极简半透倒计时卡片，轻点背景空白处即可平滑恢复完整工作台。
  */
 @Composable
@@ -168,8 +168,19 @@ fun PureFullscreenOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val lyricsPillHighlighted = isLyricStylePanelOpen || (isNeteaseTrack && effectiveStyle.enabled)
+                val showHiddenRestoreLabel = isNeteaseTrack && !effectiveStyle.enabled
                 Surface(
-                    onClick = { isLyricStylePanelOpen = !isLyricStylePanelOpen },
+                    onClick = {
+                        val next = resolveLyricsPillAction(
+                            isLyricsEnabled = effectiveStyle.enabled,
+                            isNeteaseTrack = isNeteaseTrack,
+                            isPanelOpen = isLyricStylePanelOpen
+                        )
+                        if (next.enableLyrics) {
+                            onUpdateLyricStyle(lyricStyle.copy(enabled = true).sanitized())
+                        }
+                        isLyricStylePanelOpen = next.nextPanelOpen
+                    },
                     shape = RoundedCornerShape(20.dp),
                     color = if (isLyricStylePanelOpen) {
                         deskColors.surfaceCardElevated.copy(alpha = 0.92f)
@@ -189,12 +200,12 @@ fun PureFullscreenOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
-                            contentDescription = "歌词与样式设置",
+                            contentDescription = if (showHiddenRestoreLabel) "显示歌词" else "歌词与样式设置",
                             tint = if (lyricsPillHighlighted) activeAccent else deskColors.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "歌词",
+                            text = if (showHiddenRestoreLabel) "显示歌词" else "歌词",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isLyricStylePanelOpen) deskColors.textPrimary else deskColors.textSecondary
                         )
@@ -229,16 +240,131 @@ fun PureFullscreenOverlay(
             }
 
             // 右上角歌词显示区 & 样式调节浮卡（严格避让底部番茄钟卡片）
-            if (shouldShowLyricsCard || isLyricStylePanelOpen) {
-                val topRightContentModifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = topControlsClearance)
+            val hideLyricsAction: () -> Unit = {
+                draggingFontSizeSp = null
+                draggingAlpha = null
+                isLyricStylePanelOpen = false
+                onUpdateLyricStyle(lyricStyle.copy(enabled = false).sanitized())
+            }
+            val lyricsEnter = if (motionConfig.allowMicroAnimations) {
+                fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 8 }
+            } else {
+                fadeIn(tween(0))
+            }
+            val lyricsExit = if (motionConfig.allowMicroAnimations) {
+                fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 8 }
+            } else {
+                fadeOut(tween(0))
+            }
+            val topRightContentModifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topControlsClearance)
 
-                if (canShowSideBySide && isLyricStylePanelOpen) {
-                    Row(
-                        modifier = topRightContentModifier,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
+            if (canShowSideBySide && isLyricStylePanelOpen) {
+                Row(
+                    modifier = topRightContentModifier,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    LyricStylePanel(
+                        style = effectiveStyle,
+                        hasTranslation = currentLyrics?.hasTranslation == true,
+                        isNeteaseTrack = isNeteaseTrack,
+                        activeAccent = activeAccent,
+                        onFontSizePreview = { draggingFontSizeSp = it },
+                        onFontSizeCommit = {
+                            val next = (draggingFontSizeSp ?: lyricStyle.fontSizeSp)
+                            draggingFontSizeSp = null
+                            onUpdateLyricStyle(lyricStyle.copy(fontSizeSp = next).sanitized())
+                        },
+                        onAlphaPreview = { draggingAlpha = it },
+                        onAlphaCommit = {
+                            val next = (draggingAlpha ?: lyricStyle.alpha)
+                            draggingAlpha = null
+                            onUpdateLyricStyle(lyricStyle.copy(alpha = next).sanitized())
+                        },
+                        onUpdateStyle = { updated ->
+                            draggingFontSizeSp = null
+                            draggingAlpha = null
+                            onUpdateLyricStyle(updated.sanitized())
+                        },
+                        onResetDefault = {
+                            draggingFontSizeSp = null
+                            draggingAlpha = null
+                            onUpdateLyricStyle(LyricStyleConfig())
+                        },
+                        onClose = { isLyricStylePanelOpen = false },
+                        modifier = Modifier
+                            .width(324.dp)
+                            .heightIn(max = availableTopRightHeight)
+                    )
+
+                    AnimatedVisibility(
+                        visible = shouldShowLyricsCard,
+                        enter = lyricsEnter,
+                        exit = lyricsExit
+                    ) {
+                        if (currentTrack != null) {
+                            FullscreenLyricsCard(
+                                trackTitle = currentTrack.title,
+                                trackArtist = currentTrack.artist,
+                                positionMs = musicState.positionMs,
+                                lyrics = currentLyrics,
+                                isLoading = isLoadingLyrics,
+                                errorMessage = lyricsErrorMessage,
+                                style = effectiveStyle,
+                                allowMotion = motionConfig.allowMicroAnimations,
+                                onHideLyrics = hideLyricsAction,
+                                modifier = Modifier
+                                    .widthIn(min = 240.dp, max = lyricsCardMaxWidth.coerceAtMost(380.dp))
+                                    .heightIn(max = availableTopRightHeight)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = topRightContentModifier.heightIn(max = availableTopRightHeight),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AnimatedVisibility(
+                        visible = shouldShowLyricsCard,
+                        enter = lyricsEnter,
+                        exit = lyricsExit
+                    ) {
+                        if (currentTrack != null) {
+                            FullscreenLyricsCard(
+                                trackTitle = currentTrack.title,
+                                trackArtist = currentTrack.artist,
+                                positionMs = musicState.positionMs,
+                                lyrics = currentLyrics,
+                                isLoading = isLoadingLyrics,
+                                errorMessage = lyricsErrorMessage,
+                                style = effectiveStyle,
+                                allowMotion = motionConfig.allowMicroAnimations,
+                                onHideLyrics = hideLyricsAction,
+                                modifier = Modifier
+                                    .widthIn(max = lyricsCardMaxWidth)
+                                    .let { mod ->
+                                        if (isLyricStylePanelOpen) mod else mod.heightIn(max = availableTopRightHeight)
+                                    }
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isLyricStylePanelOpen,
+                        enter = if (motionConfig.allowMicroAnimations) {
+                            fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 6 }
+                        } else {
+                            fadeIn(tween(0))
+                        },
+                        exit = if (motionConfig.allowMicroAnimations) {
+                            fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 6 }
+                        } else {
+                            fadeOut(tween(0))
+                        }
                     ) {
                         LyricStylePanel(
                             style = effectiveStyle,
@@ -269,96 +395,9 @@ fun PureFullscreenOverlay(
                             },
                             onClose = { isLyricStylePanelOpen = false },
                             modifier = Modifier
-                                .width(324.dp)
-                                .heightIn(max = availableTopRightHeight)
+                                .widthIn(max = lyricsCardMaxWidth.coerceAtMost(356.dp))
+                                .weight(1f, fill = false)
                         )
-
-                        if (shouldShowLyricsCard) {
-                            FullscreenLyricsCard(
-                                trackTitle = currentTrack.title,
-                                trackArtist = currentTrack.artist,
-                                positionMs = musicState.positionMs,
-                                lyrics = currentLyrics,
-                                isLoading = isLoadingLyrics,
-                                errorMessage = lyricsErrorMessage,
-                                style = effectiveStyle,
-                                allowMotion = motionConfig.allowMicroAnimations,
-                                modifier = Modifier
-                                    .widthIn(min = 240.dp, max = lyricsCardMaxWidth.coerceAtMost(380.dp))
-                                    .heightIn(max = availableTopRightHeight)
-                            )
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = topRightContentModifier.heightIn(max = availableTopRightHeight),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (shouldShowLyricsCard) {
-                            FullscreenLyricsCard(
-                                trackTitle = currentTrack.title,
-                                trackArtist = currentTrack.artist,
-                                positionMs = musicState.positionMs,
-                                lyrics = currentLyrics,
-                                isLoading = isLoadingLyrics,
-                                errorMessage = lyricsErrorMessage,
-                                style = effectiveStyle,
-                                allowMotion = motionConfig.allowMicroAnimations,
-                                modifier = Modifier
-                                    .widthIn(max = lyricsCardMaxWidth)
-                                    .let { mod ->
-                                        if (isLyricStylePanelOpen) mod else mod.heightIn(max = availableTopRightHeight)
-                                    }
-                            )
-                        }
-
-                        AnimatedVisibility(
-                            visible = isLyricStylePanelOpen,
-                            enter = if (motionConfig.allowMicroAnimations) {
-                                fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 6 }
-                            } else {
-                                fadeIn(tween(0))
-                            },
-                            exit = if (motionConfig.allowMicroAnimations) {
-                                fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 6 }
-                            } else {
-                                fadeOut(tween(0))
-                            }
-                        ) {
-                            LyricStylePanel(
-                                style = effectiveStyle,
-                                hasTranslation = currentLyrics?.hasTranslation == true,
-                                isNeteaseTrack = isNeteaseTrack,
-                                activeAccent = activeAccent,
-                                onFontSizePreview = { draggingFontSizeSp = it },
-                                onFontSizeCommit = {
-                                    val next = (draggingFontSizeSp ?: lyricStyle.fontSizeSp)
-                                    draggingFontSizeSp = null
-                                    onUpdateLyricStyle(lyricStyle.copy(fontSizeSp = next).sanitized())
-                                },
-                                onAlphaPreview = { draggingAlpha = it },
-                                onAlphaCommit = {
-                                    val next = (draggingAlpha ?: lyricStyle.alpha)
-                                    draggingAlpha = null
-                                    onUpdateLyricStyle(lyricStyle.copy(alpha = next).sanitized())
-                                },
-                                onUpdateStyle = { updated ->
-                                    draggingFontSizeSp = null
-                                    draggingAlpha = null
-                                    onUpdateLyricStyle(updated.sanitized())
-                                },
-                                onResetDefault = {
-                                    draggingFontSizeSp = null
-                                    draggingAlpha = null
-                                    onUpdateLyricStyle(LyricStyleConfig())
-                                },
-                                onClose = { isLyricStylePanelOpen = false },
-                                modifier = Modifier
-                                    .widthIn(max = lyricsCardMaxWidth.coerceAtMost(356.dp))
-                                    .weight(1f, fill = false)
-                            )
-                        }
                     }
                 }
             }
@@ -495,6 +534,7 @@ private fun FullscreenLyricsCard(
     errorMessage: String?,
     style: LyricStyleConfig,
     allowMotion: Boolean,
+    onHideLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -535,7 +575,8 @@ private fun FullscreenLyricsCard(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
-            onClick = {}
+            onClickLabel = "隐藏歌词",
+            onClick = onHideLyrics
         ),
         shape = RoundedCornerShape(18.dp),
         color = cardColor,
@@ -1191,4 +1232,27 @@ private fun LyricFontWeight.toComposeFontWeight(): FontWeight = when (this) {
     LyricFontWeight.NORMAL -> FontWeight.Normal
     LyricFontWeight.MEDIUM -> FontWeight.Medium
     LyricFontWeight.BOLD -> FontWeight.Bold
+}
+
+internal data class LyricsPillAction(
+    val enableLyrics: Boolean,
+    val nextPanelOpen: Boolean
+)
+
+internal fun resolveLyricsPillAction(
+    isLyricsEnabled: Boolean,
+    isNeteaseTrack: Boolean,
+    isPanelOpen: Boolean
+): LyricsPillAction {
+    return if (!isLyricsEnabled) {
+        LyricsPillAction(
+            enableLyrics = true,
+            nextPanelOpen = if (!isNeteaseTrack) true else isPanelOpen
+        )
+    } else {
+        LyricsPillAction(
+            enableLyrics = false,
+            nextPanelOpen = !isPanelOpen
+        )
+    }
 }
