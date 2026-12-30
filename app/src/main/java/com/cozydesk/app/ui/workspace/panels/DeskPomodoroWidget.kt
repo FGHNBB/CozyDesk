@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
+import com.cozydesk.app.ui.components.DialogWindowBlurEffect
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -1142,6 +1143,7 @@ private fun TaskQuickSelectDialog(
     val deskColors = CozyDeskTheme.colors
 
     Dialog(onDismissRequest = onDismiss) {
+        DialogWindowBlurEffect()
         Surface(
             modifier = Modifier.width(400.dp),
             shape = RoundedCornerShape(22.dp),
@@ -1349,6 +1351,7 @@ private fun QuickDurationDialog(
     var saveAsDefault by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
+        DialogWindowBlurEffect()
         Surface(
             modifier = Modifier.width(396.dp),
             shape = RoundedCornerShape(22.dp),

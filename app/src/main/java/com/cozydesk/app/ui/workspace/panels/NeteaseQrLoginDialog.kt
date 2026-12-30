@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cozydesk.app.domain.model.QrLoginState
+import com.cozydesk.app.ui.components.DialogWindowBlurEffect
 import com.cozydesk.app.ui.components.QrCodeImage
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 
@@ -77,6 +78,7 @@ fun NeteaseQrLoginDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        DialogWindowBlurEffect(cornerRadius = 20.dp)
         Surface(
             modifier = Modifier.width(380.dp),
             shape = RoundedCornerShape(20.dp),

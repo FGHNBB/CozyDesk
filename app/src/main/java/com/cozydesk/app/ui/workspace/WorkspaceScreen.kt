@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +44,12 @@ import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.WorkspaceDestination
 import com.cozydesk.app.ui.checkin.CheckInScreen
 import com.cozydesk.app.ui.components.CozyRoomBackground
+import com.cozydesk.app.ui.components.LocalBackdropBlurState
+import com.cozydesk.app.ui.components.LocalOverlayMenuController
+import com.cozydesk.app.ui.components.OverlayMenuHost
+import com.cozydesk.app.ui.components.recordBackdrop
+import com.cozydesk.app.ui.components.rememberBackdropBlurState
+import com.cozydesk.app.ui.components.rememberOverlayMenuController
 import com.cozydesk.app.ui.dashboard.DashboardScreen
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
@@ -69,41 +76,55 @@ fun WorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     val bannerMessage = uiState.bannerMessage
+    val backdropBlurState = rememberBackdropBlurState()
+    val overlayMenuController = rememberOverlayMenuController()
     LaunchedEffect(bannerMessage) {
         if (bannerMessage != null) {
             delay(3_400L)
             actions.onDismissNotice()
         }
     }
+    LaunchedEffect(uiState.isPureFullscreen, uiState.destination) {
+        overlayMenuController.dismiss()
+    }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isWideScreen = maxWidth >= 1100.dp && maxHeight >= 580.dp
-        val isCompactWindow = maxWidth < 720.dp || maxHeight < 580.dp
-        val useModalMusicDrawer = isCompactWindow
-        val effectiveNavRailCollapsed = when {
-            isWideScreen -> uiState.isNavRailCollapsed
-            maxWidth < 720.dp -> true
-            // 720–1099.dp：打开右侧音乐台时自动折叠左栏，为中央书桌番茄钟留出充裕宽度
-            else -> uiState.isNavRailCollapsed || uiState.isMusicDrawerOpen
-        }
-        val sideDrawerWidth = when {
-            maxWidth >= 1100.dp -> 368.dp
-            maxWidth >= 720.dp -> 340.dp
-            else -> (maxWidth - 28.dp).coerceIn(290.dp, 368.dp)
-        }
-        val outerPadding = if (isCompactWindow) 10.dp else 16.dp
-        val columnSpacing = if (isCompactWindow) 10.dp else 14.dp
+    CompositionLocalProvider(
+        LocalBackdropBlurState provides backdropBlurState,
+        LocalOverlayMenuController provides overlayMenuController
+    ) {
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val isWideScreen = maxWidth >= 1100.dp && maxHeight >= 580.dp
+            val isCompactWindow = maxWidth < 720.dp || maxHeight < 580.dp
+            val useModalMusicDrawer = isCompactWindow
+            val effectiveNavRailCollapsed = when {
+                isWideScreen -> uiState.isNavRailCollapsed
+                maxWidth < 720.dp -> true
+                // 720–1099.dp：打开右侧音乐台时自动折叠左栏，为中央书桌番茄钟留出充裕宽度
+                else -> uiState.isNavRailCollapsed || uiState.isMusicDrawerOpen
+            }
+            val sideDrawerWidth = when {
+                maxWidth >= 1100.dp -> 368.dp
+                maxWidth >= 720.dp -> 340.dp
+                else -> (maxWidth - 28.dp).coerceIn(290.dp, 368.dp)
+            }
+            val outerPadding = if (isCompactWindow) 10.dp else 16.dp
+            val columnSpacing = if (isCompactWindow) 10.dp else 14.dp
 
-        // Layer 1: 全屏多场景 / 自定义壁纸温馨书房背景
-        CozyRoomBackground(
-            scene = uiState.deskScene,
-            themeMode = uiState.themeMode,
-            customWallpaperPath = uiState.preferences.customWallpaperPath,
-            customWallpaperScrimAlpha = uiState.preferences.customWallpaperScrimAlpha
-        )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .recordBackdrop(backdropBlurState)
+            ) {
+                // Layer 1: 全屏多场景 / 自定义壁纸温馨书房背景（保持清晰锐利）
+                CozyRoomBackground(
+                    scene = uiState.deskScene,
+                    themeMode = uiState.themeMode,
+                    customWallpaperPath = uiState.preferences.customWallpaperPath,
+                    customWallpaperScrimAlpha = uiState.preferences.customWallpaperScrimAlpha
+                )
 
-        // Layer 2: 标准工作台布局（进入纯净全屏时平滑淡出）
-        AnimatedVisibility(
+                // Layer 2: 标准工作台布局（进入纯净全屏时平滑淡出）
+                AnimatedVisibility(
             visible = !uiState.isPureFullscreen,
             enter = fadeIn(tween(300)),
             exit = fadeOut(tween(240)),
@@ -331,6 +352,7 @@ fun WorkspaceScreen(
                 }
             }
         }
+        }
 
         // Layer 2.5: 窄屏/分屏模式下的右侧模态专注音乐台抽屉（不挤压中央番茄钟）
         if (useModalMusicDrawer) {
@@ -445,6 +467,9 @@ fun WorkspaceScreen(
             )
         }
 
+        // Layer 4.5: 同窗口毛玻璃二级下拉菜单宿主（场景选择 / 白噪音预设等）
+        OverlayMenuHost(controller = overlayMenuController)
+
         // Layer 5: 非侵入式顶部提示胶囊（专注空间自动避让顶部番茄钟横幅，自动淡出 / 点击立即关闭）
         val estimatedCentralWidth = maxWidth - (outerPadding * 2) -
             (if (effectiveNavRailCollapsed) 52.dp else 180.dp) - columnSpacing -
@@ -487,6 +512,7 @@ fun WorkspaceScreen(
                 onRefreshQr = actions.onRefreshNeteaseQrLogin
             )
         }
+    }
     }
 }
 

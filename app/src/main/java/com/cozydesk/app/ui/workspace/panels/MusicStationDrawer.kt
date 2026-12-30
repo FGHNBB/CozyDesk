@@ -73,7 +73,6 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,20 +86,23 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -116,6 +118,8 @@ import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.domain.model.WhiteNoiseTrack
 import com.cozydesk.app.domain.model.formatAudioDuration
+import com.cozydesk.app.ui.components.LocalOverlayMenuController
+import com.cozydesk.app.ui.components.OverlayMenuRequest
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import java.io.File
@@ -1582,7 +1586,17 @@ private fun WhiteNoiseMixerSection(
     val orderedTracks = remember(state.tracks) {
         WhiteNoiseId.entries.map { id -> state.trackOf(id) }
     }
-    var presetMenuExpanded by remember { mutableStateOf(false) }
+    val overlayMenuController = LocalOverlayMenuController.current
+    val presetMenuId = "white_noise_preset_menu"
+    var presetAnchorBounds by remember { mutableStateOf(Rect.Zero) }
+    val presetMenuExpanded = overlayMenuController?.activeRequest?.id == presetMenuId
+
+    val latestPresets by rememberUpdatedState(presets)
+    val latestActivePresetSlot by rememberUpdatedState(activePresetSlot)
+    val latestHasActiveTrack by rememberUpdatedState(state.hasActiveTrack)
+    val latestOnSelectPreset by rememberUpdatedState(onSelectPreset)
+    val latestOnSavePreset by rememberUpdatedState(onSavePreset)
+    val latestOnClearPreset by rememberUpdatedState(onClearPreset)
 
     val activeSlot = activePresetSlot?.let { idx -> presets.getOrNull(idx) }
     val canRestore = lastToggleSnapshot?.hasActiveTrack == true || (activeSlot != null && !activeSlot.isEmpty)
@@ -1612,11 +1626,59 @@ private fun WhiteNoiseMixerSection(
                 modifier = Modifier.weight(1f)
             )
 
-            // 紧凑型 5 槽位预设菜单按钮（位于一键切换按钮左侧）
+            // 紧凑型 5 槽位预设菜单按钮（位于一键切换按钮左侧，展开同窗口毛玻璃二级菜单）
             Box {
                 val presetHighlighted = presetMenuExpanded || activePresetSlot != null
                 Surface(
-                    onClick = { presetMenuExpanded = true },
+                    onClick = {
+                        val controller = overlayMenuController ?: return@Surface
+                        if (presetMenuExpanded) {
+                            controller.dismiss(presetMenuId)
+                        } else {
+                            controller.show(
+                                OverlayMenuRequest(
+                                    id = presetMenuId,
+                                    anchorBoundsInRoot = presetAnchorBounds,
+                                    width = 276.dp,
+                                    alignEnd = true,
+                                    offsetY = 6.dp
+                                ) { dismiss ->
+                                    val menuColors = CozyDeskTheme.colors
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "白噪音预设 · 手动保存",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = menuColors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                        latestPresets.forEach { slot ->
+                                            WhiteNoisePresetMenuRow(
+                                                slot = slot,
+                                                isSelected = latestActivePresetSlot == slot.index,
+                                                canSaveCurrent = latestHasActiveTrack,
+                                                onSelect = {
+                                                    latestOnSelectPreset(slot.index)
+                                                    if (!slot.isEmpty) {
+                                                        dismiss()
+                                                    }
+                                                },
+                                                onSave = { latestOnSavePreset(slot.index) },
+                                                onClear = { latestOnClearPreset(slot.index) }
+                                            )
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val bounds = coords.boundsInRoot()
+                        presetAnchorBounds = bounds
+                        overlayMenuController?.updateAnchorIfActive(presetMenuId, bounds)
+                    },
                     shape = RoundedCornerShape(10.dp),
                     color = if (presetHighlighted) {
                         deskColors.surfaceCardElevated
@@ -1655,45 +1717,6 @@ private fun WhiteNoiseMixerSection(
                             tint = deskColors.textSecondary,
                             modifier = Modifier.size(14.dp)
                         )
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = presetMenuExpanded,
-                    onDismissRequest = { presetMenuExpanded = false },
-                    offset = DpOffset(0.dp, 6.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    containerColor = deskColors.surfaceCard,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = BorderStroke(1.dp, deskColors.cardBorder),
-                    modifier = Modifier.width(276.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = "白噪音预设 · 手动保存",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = deskColors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                        presets.forEach { slot ->
-                            WhiteNoisePresetMenuRow(
-                                slot = slot,
-                                isSelected = activePresetSlot == slot.index,
-                                canSaveCurrent = state.hasActiveTrack,
-                                onSelect = {
-                                    onSelectPreset(slot.index)
-                                    if (!slot.isEmpty) {
-                                        presetMenuExpanded = false
-                                    }
-                                },
-                                onSave = { onSavePreset(slot.index) },
-                                onClear = { onClearPreset(slot.index) }
-                            )
-                        }
                     }
                 }
             }

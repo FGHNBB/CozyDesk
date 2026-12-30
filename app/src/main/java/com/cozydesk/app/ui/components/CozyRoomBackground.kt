@@ -1,7 +1,6 @@
 package com.cozydesk.app.ui.components
 
 import android.annotation.SuppressLint
-import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,8 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,7 +30,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cozydesk.app.domain.model.DeskScene
@@ -42,8 +38,6 @@ import com.cozydesk.app.ui.theme.CozyDeskTheme
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
-
-private val FROSTED_GLASS_BLUR_RADIUS = 20.dp
 
 private data class SceneRenderTarget(
     val scene: DeskScene,
@@ -66,8 +60,7 @@ fun CozyRoomBackground(
     themeMode: ThemeMode,
     customWallpaperPath: String?,
     customWallpaperScrimAlpha: Float,
-    modifier: Modifier = Modifier,
-    frostedGlassEnabled: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val deskColors = CozyDeskTheme.colors
@@ -92,17 +85,6 @@ fun CozyRoomBackground(
     val renderTarget = remember(scene, customWallpaperPath) {
         SceneRenderTarget(scene = scene, customWallpaperPath = customWallpaperPath)
     }
-    val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val backgroundBlurModifier = if (frostedGlassEnabled && supportsNativeBlur) {
-        Modifier
-            .fillMaxSize()
-            .blur(
-                radius = FROSTED_GLASS_BLUR_RADIUS,
-                edgeTreatment = BlurredEdgeTreatment.Rectangle
-            )
-    } else {
-        Modifier.fillMaxSize()
-    }
 
     Box(
         modifier = modifier
@@ -112,7 +94,6 @@ fun CozyRoomBackground(
         Crossfade(
             targetState = renderTarget,
             animationSpec = tween(durationMillis = 500),
-            modifier = backgroundBlurModifier,
             label = "deskSceneCrossfade"
         ) { target ->
             val customFile = remember(target.customWallpaperPath) {
@@ -173,20 +154,6 @@ fun CozyRoomBackground(
                     }
                 }
             }
-        }
-
-        // 轻柔暖色毛玻璃雾面叠加层（禁用纯白/纯黑；API 29-30 无 RenderEffect 时适当提高透明度兜底）
-        if (frostedGlassEnabled) {
-            val veilColor = if (themeMode == ThemeMode.NIGHT) {
-                Color(0xFF28211C).copy(alpha = if (supportsNativeBlur) 0.16f else 0.28f)
-            } else {
-                Color(0xFFFFFBF5).copy(alpha = if (supportsNativeBlur) 0.14f else 0.26f)
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(veilColor)
-            )
         }
 
         // 自定义壁纸可调节全局柔光暗角遮罩（0%–40%，暖咖/暖棕非纯黑）

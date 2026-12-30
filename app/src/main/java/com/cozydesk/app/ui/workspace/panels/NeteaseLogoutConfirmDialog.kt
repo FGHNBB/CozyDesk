@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.cozydesk.app.ui.components.DialogWindowBlurEffect
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
@@ -107,6 +108,7 @@ fun NeteaseLogoutConfirmDialog(
         onDismissRequest = handleDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        DialogWindowBlurEffect()
         Surface(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
