@@ -73,6 +73,7 @@ import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.TrackSource
+import com.cozydesk.app.ui.components.FrostedGlassSurface
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
@@ -834,16 +835,17 @@ private fun LyricStylePanel(
 ) {
     val deskColors = CozyDeskTheme.colors
 
-    Surface(
+    FrostedGlassSurface(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = {}
         ),
         shape = RoundedCornerShape(20.dp),
-        color = deskColors.surfaceCardElevated.copy(alpha = 0.94f),
+        tintColor = deskColors.surfaceCardElevated.copy(alpha = 0.78f),
+        fallbackColor = deskColors.surfaceCardElevated.copy(alpha = 0.94f),
         border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 0.dp
+        blurRadius = 22.dp
     ) {
         Column(
             modifier = Modifier

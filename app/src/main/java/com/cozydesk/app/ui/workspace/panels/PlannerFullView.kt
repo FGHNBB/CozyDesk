@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.FrostedGlassSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
@@ -343,7 +345,7 @@ fun QuickPlannerOverlay(
             .padding(top = 70.dp, end = 24.dp, bottom = 24.dp, start = 24.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        Surface(
+        FrostedGlassSurface(
             modifier = Modifier
                 .widthIn(min = 360.dp, max = 460.dp)
                 .heightIn(max = 500.dp)
@@ -353,9 +355,10 @@ fun QuickPlannerOverlay(
                     onClick = {}
                 ),
             shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
+            tintColor = deskColors.surfaceCardElevated.copy(alpha = 0.78f),
+            fallbackColor = deskColors.surfaceCardElevated,
             border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
+            blurRadius = 22.dp
         ) {
             Column(
                 modifier = Modifier
@@ -888,6 +891,7 @@ private fun PlannerTaskEditorDialog(
     var estimated by remember(existingTask) { mutableIntStateOf(existingTask?.estimatedPomodoros ?: 2) }
 
     Dialog(onDismissRequest = onDismiss) {
+        DialogWindowBlurEffect()
         Surface(
             modifier = Modifier.width(420.dp),
             shape = RoundedCornerShape(22.dp),

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,17 +38,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.PomodoroMode
+import com.cozydesk.app.ui.components.LocalOverlayMenuController
+import com.cozydesk.app.ui.components.OverlayMenuRequest
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import kotlin.math.roundToInt
@@ -82,7 +86,19 @@ fun FloatingTopBar(
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
-    var sceneMenuExpanded by remember { mutableStateOf(false) }
+    val overlayMenuController = LocalOverlayMenuController.current
+    val sceneMenuId = "floating_top_bar_scene_menu"
+    var sceneAnchorBounds by remember { mutableStateOf(Rect.Zero) }
+    val sceneMenuExpanded = overlayMenuController?.activeRequest?.id == sceneMenuId
+
+    val latestCurrentScene by rememberUpdatedState(currentScene)
+    val latestHasCustomWallpaper by rememberUpdatedState(hasCustomWallpaper)
+    val latestScrimAlpha by rememberUpdatedState(customWallpaperScrimAlpha)
+    val latestUseDarkTheme by rememberUpdatedState(customWallpaperUseDarkTheme)
+    val latestOnSelectScene by rememberUpdatedState(onSelectScene)
+    val latestOnPickCustomWallpaper by rememberUpdatedState(onPickCustomWallpaper)
+    val latestOnScrimChange by rememberUpdatedState(onCustomWallpaperScrimChange)
+    val latestOnDarkThemeChange by rememberUpdatedState(onCustomWallpaperDarkThemeChange)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val showFullLabels = maxWidth >= 700.dp
@@ -94,14 +110,179 @@ fun FloatingTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // 1. 左胶囊：多场景与自定义壁纸选择器
+            // 1. 左胶囊：多场景与自定义壁纸选择器（点击展开同窗口毛玻璃二级菜单）
             Box {
                 Surface(
-                    onClick = { sceneMenuExpanded = true },
-                    modifier = Modifier.height(44.dp),
+                    onClick = {
+                        val controller = overlayMenuController ?: return@Surface
+                        if (sceneMenuExpanded) {
+                            controller.dismiss(sceneMenuId)
+                        } else {
+                            controller.show(
+                                OverlayMenuRequest(
+                                    id = sceneMenuId,
+                                    anchorBoundsInRoot = sceneAnchorBounds,
+                                    width = 276.dp,
+                                    alignEnd = false,
+                                    offsetY = 8.dp
+                                ) { dismiss ->
+                                    val menuColors = CozyDeskTheme.colors
+                                    val activeScene = latestCurrentScene
+                                    val hasCustom = latestHasCustomWallpaper
+                                    val scrimAlpha = latestScrimAlpha
+                                    val useDark = latestUseDarkTheme
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "书房沉浸场景",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = menuColors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+
+                                        DeskScene.builtInScenes.forEach { scene ->
+                                            SceneMenuOptionRow(
+                                                icon = sceneIcon(scene),
+                                                title = scene.displayName,
+                                                subtitle = scene.shortDescription,
+                                                selected = activeScene == scene,
+                                                onClick = {
+                                                    latestOnSelectScene(scene)
+                                                    dismiss()
+                                                }
+                                            )
+                                        }
+
+                                        HorizontalDivider(
+                                            color = menuColors.cardBorder.copy(alpha = 0.6f),
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        )
+
+                                        if (hasCustom) {
+                                            SceneMenuOptionRow(
+                                                icon = Icons.Rounded.Wallpaper,
+                                                title = DeskScene.CUSTOM_WALLPAPER.displayName,
+                                                subtitle = "已保存在本地，随时可调暗角与色板",
+                                                selected = activeScene == DeskScene.CUSTOM_WALLPAPER,
+                                                onClick = {
+                                                    latestOnSelectScene(DeskScene.CUSTOM_WALLPAPER)
+                                                    dismiss()
+                                                }
+                                            )
+                                        }
+
+                                        Surface(
+                                            onClick = {
+                                                dismiss()
+                                                latestOnPickCustomWallpaper()
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = menuColors.primaryAccent.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, menuColors.primaryAccent.copy(alpha = 0.42f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                                    contentDescription = null,
+                                                    tint = menuColors.primaryAccent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = if (hasCustom) "更换自定义壁纸" else "+ 自定义壁纸",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = menuColors.primaryAccent
+                                                )
+                                            }
+                                        }
+
+                                        if (hasCustom && activeScene == DeskScene.CUSTOM_WALLPAPER) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = menuColors.surfaceCardElevated.copy(alpha = 0.56f),
+                                                border = BorderStroke(1.dp, menuColors.cardBorder.copy(alpha = 0.7f))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "壁纸暗角遮罩",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = menuColors.textSecondary
+                                                        )
+                                                        Text(
+                                                            text = "${(scrimAlpha * 100f).roundToInt()}%",
+                                                            style = TabularNumberTextStyle.copy(
+                                                                fontSize = MaterialTheme.typography.labelSmall.fontSize
+                                                            ),
+                                                            color = menuColors.primaryAccent
+                                                        )
+                                                    }
+                                                    Slider(
+                                                        value = scrimAlpha.coerceIn(0f, 0.40f),
+                                                        onValueChange = latestOnScrimChange,
+                                                        valueRange = 0f..0.40f,
+                                                        modifier = Modifier.height(22.dp),
+                                                        colors = SliderDefaults.colors(
+                                                            thumbColor = menuColors.primaryAccent,
+                                                            activeTrackColor = menuColors.primaryAccent,
+                                                            inactiveTrackColor = menuColors.trackInactive
+                                                        )
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        PaletteTogglePill(
+                                                            label = "浅色暖阳面板",
+                                                            selected = !useDark,
+                                                            onClick = { latestOnDarkThemeChange(false) },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        PaletteTogglePill(
+                                                            label = "深色夜灯面板",
+                                                            selected = useDark,
+                                                            onClick = { latestOnDarkThemeChange(true) },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .height(44.dp)
+                        .onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInRoot()
+                            sceneAnchorBounds = bounds
+                            overlayMenuController?.updateAnchorIfActive(sceneMenuId, bounds)
+                        },
                     shape = RoundedCornerShape(22.dp),
                     color = deskColors.surfaceCard,
-                    border = BorderStroke(1.dp, deskColors.cardBorder),
+                    border = BorderStroke(
+                        1.dp,
+                        if (sceneMenuExpanded) deskColors.primaryAccent.copy(alpha = 0.65f) else deskColors.cardBorder
+                    ),
                     shadowElevation = 0.dp
                 ) {
                     Row(
@@ -131,156 +312,6 @@ fun FloatingTopBar(
                                 tint = deskColors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
-                        }
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = sceneMenuExpanded,
-                    onDismissRequest = { sceneMenuExpanded = false },
-                    offset = DpOffset(0.dp, 8.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    containerColor = deskColors.surfaceCard,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = BorderStroke(1.dp, deskColors.cardBorder),
-                    modifier = Modifier.width(276.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "书房沉浸场景",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = deskColors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-
-                        DeskScene.builtInScenes.forEach { scene ->
-                            val selected = currentScene == scene
-                            SceneMenuOptionRow(
-                                icon = sceneIcon(scene),
-                                title = scene.displayName,
-                                subtitle = scene.shortDescription,
-                                selected = selected,
-                                onClick = {
-                                    onSelectScene(scene)
-                                    sceneMenuExpanded = false
-                                }
-                            )
-                        }
-
-                        HorizontalDivider(
-                            color = deskColors.cardBorder.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-
-                        if (hasCustomWallpaper) {
-                            SceneMenuOptionRow(
-                                icon = Icons.Rounded.Wallpaper,
-                                title = DeskScene.CUSTOM_WALLPAPER.displayName,
-                                subtitle = "已保存在本地，随时可调暗角与色板",
-                                selected = currentScene == DeskScene.CUSTOM_WALLPAPER,
-                                onClick = {
-                                    onSelectScene(DeskScene.CUSTOM_WALLPAPER)
-                                    sceneMenuExpanded = false
-                                }
-                            )
-                        }
-
-                        Surface(
-                            onClick = {
-                                sceneMenuExpanded = false
-                                onPickCustomWallpaper()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = deskColors.primaryAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.42f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AddPhotoAlternate,
-                                    contentDescription = null,
-                                    tint = deskColors.primaryAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = if (hasCustomWallpaper) "更换自定义壁纸" else "+ 自定义壁纸",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = deskColors.primaryAccent
-                                )
-                            }
-                        }
-
-                        // 自定义壁纸生效时提供即时暗角遮罩与明暗色板微调
-                        if (hasCustomWallpaper && currentScene == DeskScene.CUSTOM_WALLPAPER) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                color = deskColors.surfaceCardElevated.copy(alpha = 0.56f),
-                                border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.7f))
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "壁纸暗角遮罩",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = deskColors.textSecondary
-                                    )
-                                    Text(
-                                        text = "${(customWallpaperScrimAlpha * 100f).roundToInt()}%",
-                                        style = TabularNumberTextStyle.copy(
-                                            fontSize = MaterialTheme.typography.labelSmall.fontSize
-                                        ),
-                                        color = deskColors.primaryAccent
-                                    )
-                                }
-                                Slider(
-                                    value = customWallpaperScrimAlpha.coerceIn(0f, 0.40f),
-                                    onValueChange = onCustomWallpaperScrimChange,
-                                    valueRange = 0f..0.40f,
-                                    modifier = Modifier.height(22.dp),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = deskColors.primaryAccent,
-                                        activeTrackColor = deskColors.primaryAccent,
-                                        inactiveTrackColor = deskColors.trackInactive
-                                    )
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    PaletteTogglePill(
-                                        label = "浅色暖阳面板",
-                                        selected = !customWallpaperUseDarkTheme,
-                                        onClick = { onCustomWallpaperDarkThemeChange(false) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    PaletteTogglePill(
-                                        label = "深色夜灯面板",
-                                        selected = customWallpaperUseDarkTheme,
-                                        onClick = { onCustomWallpaperDarkThemeChange(true) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                }
-                            }
                         }
                     }
                 }

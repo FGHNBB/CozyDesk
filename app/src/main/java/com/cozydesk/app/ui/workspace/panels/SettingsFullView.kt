@@ -88,6 +88,7 @@ import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
+import com.cozydesk.app.ui.components.DialogWindowBlurEffect
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -1788,6 +1789,7 @@ private fun BackupRestoreConfirmDialog(
     var selectedMode by remember { mutableStateOf(BackupRestoreMode.MERGE_DEDUPLICATE) }
 
     Dialog(onDismissRequest = onDismiss) {
+        DialogWindowBlurEffect()
         Surface(
             modifier = Modifier.widthIn(min = 320.dp, max = 440.dp),
             shape = RoundedCornerShape(22.dp),
