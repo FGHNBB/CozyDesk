@@ -67,6 +67,14 @@ android {
                 "proguard-rules.pro"
             )
         }
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            signingConfig = signingConfigs.getByName("debug")
+            resValue("string", "app_name", "CozyDesk Dev")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
