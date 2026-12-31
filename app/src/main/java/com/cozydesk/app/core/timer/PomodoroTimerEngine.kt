@@ -406,6 +406,14 @@ class PomodoroTimerEngine internal constructor(
         val nextSeconds = configuredSecondsFor(nextMode, latestPreferences)
         remainingMs = nextSeconds * 1_000L
 
+        val shouldAutoStartNext = when {
+            completedMode == PomodoroMode.FOCUS && nextMode.isBreak ->
+                latestPreferences.autoStartBreakAfterFocus
+            completedMode.isBreak && nextMode == PomodoroMode.FOCUS ->
+                latestPreferences.autoStartNextFocusAfterBreak
+            else -> false
+        }
+
         _state.update {
             it.copy(
                 mode = nextMode,
@@ -415,6 +423,10 @@ class PomodoroTimerEngine internal constructor(
                 completedFocusInCycle = nextCycleCount,
                 completionPulseId = it.completionPulseId + 1L
             )
+        }
+
+        if (shouldAutoStartNext) {
+            start()
         }
 
         scope.launch {
@@ -437,9 +449,15 @@ class PomodoroTimerEngine internal constructor(
                 }
                 val mins = (completedSeconds / 60).coerceAtLeast(1)
                 val taskHint = if (boundTaskTitle != null) " ·「$boundTaskTitle」+1 🍅" else ""
-                _events.tryEmit("专注完成！已记录 $mins 分钟$taskHint")
+                val autoSuffix = if (shouldAutoStartNext) "，已自动开始休息" else ""
+                _events.tryEmit("专注完成！已记录 $mins 分钟$taskHint$autoSuffix")
             } else {
-                _events.tryEmit("休息结束，准备好开始下一轮专注啦")
+                val msg = if (shouldAutoStartNext) {
+                    "休息结束，已自动开始下一轮专注"
+                } else {
+                    "休息结束，准备好开始下一轮专注啦"
+                }
+                _events.tryEmit(msg)
             }
         }
     }

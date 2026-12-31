@@ -93,6 +93,10 @@ class MusicPlayerController internal constructor(
     private var prefetchedForRequestId: Long = -1L
     private var handledEndedRequestId: Long = -1L
 
+    // PRD #4 / PRD #9: 临时增益系数（绝不修改 _state.value.volume 中保存的用户音量滑块值）
+    private var linkageGainMultiplier: Float = 1f
+    private var sleepFadeGainMultiplier: Float = 1f
+
     private var isReleased: Boolean = false
 
     private val engineListener = object : PlaybackEngineListener {
@@ -666,10 +670,68 @@ class MusicPlayerController internal constructor(
     fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         _state.update { it.copy(volume = clamped) }
+        applyEffectiveVolumeToEngine()
+    }
+
+    /**
+     * 调整番茄钟音频联动临时增益系数（0f..1f），不改动 [state] 中的用户音量滑块值。
+     */
+    fun setLinkageGainMultiplier(multiplier: Float) {
+        val clamped = if (multiplier.isFinite()) multiplier.coerceIn(0f, 1f) else 1f
+        if (linkageGainMultiplier == clamped) return
+        linkageGainMultiplier = clamped
+        applyEffectiveVolumeToEngine()
+    }
+
+    /**
+     * 调整定时淡出临时增益系数（0f..1f），不改动 [state] 中的用户音量滑块值。
+     */
+    fun setSleepFadeGainMultiplier(multiplier: Float) {
+        val clamped = if (multiplier.isFinite()) multiplier.coerceIn(0f, 1f) else 1f
+        if (sleepFadeGainMultiplier == clamped) return
+        sleepFadeGainMultiplier = clamped
+        applyEffectiveVolumeToEngine()
+    }
+
+    /**
+     * 仅在正在播放时暂停（供番茄钟联动与定时淡出调用，不触发切歌或连接）。
+     */
+    fun pausePlayback() {
+        runOnMain {
+            if (isReleased || !engine.isConnected) return@runOnMain
+            if (engine.isPlaying || engine.playWhenReady) {
+                runCatching { engine.pause() }
+                syncStateFromEngine()
+            }
+        }
+    }
+
+    /**
+     * 仅在已有活跃播放队列且当前暂停时恢复播放（供番茄钟联动调用）。
+     */
+    fun resumePlayback() {
+        runOnMain {
+            if (isReleased || _state.value.isPlaying) return@runOnMain
+            if (!engine.isConnected) {
+                if (activePlaybackQueue.isNotEmpty()) {
+                    pendingTogglePlay = true
+                    engine.connect()
+                }
+                return@runOnMain
+            }
+            if (activePlaybackQueue.isNotEmpty()) {
+                togglePlayPause()
+            }
+        }
+    }
+
+    private fun applyEffectiveVolumeToEngine() {
+        val effective = (_state.value.volume * linkageGainMultiplier * sleepFadeGainMultiplier)
+            .coerceIn(0f, 1f)
         runOnMain {
             if (isReleased) return@runOnMain
             runCatching {
-                engine.setVolume(clamped)
+                engine.setVolume(effective)
             }
         }
     }
@@ -1087,7 +1149,9 @@ class MusicPlayerController internal constructor(
 
     private fun onEngineConnected() {
         runCatching {
-            engine.setVolume(_state.value.volume.coerceIn(0f, 1f))
+            val effective = (_state.value.volume * linkageGainMultiplier * sleepFadeGainMultiplier)
+                .coerceIn(0f, 1f)
+            engine.setVolume(effective)
             if (activePlaybackSource == TrackSource.LOCAL) {
                 applyRepeatModeToEngine(_state.value.repeatMode)
             } else {

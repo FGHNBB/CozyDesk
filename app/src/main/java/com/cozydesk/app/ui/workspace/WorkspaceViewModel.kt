@@ -6,7 +6,11 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cozydesk.app.core.audio.AudioSleepTimerEngine
 import com.cozydesk.app.core.audio.MusicPlayerController
+import com.cozydesk.app.core.audio.PomodoroAudioLinkageController
+import com.cozydesk.app.core.audio.SleepTimerScope
+import com.cozydesk.app.core.audio.SleepTimerState
 import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.di.AppContainer
 import com.cozydesk.app.core.diagnostics.DiagnosticsHelper
@@ -24,6 +28,7 @@ import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupRestoreResult
+import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
@@ -49,35 +54,42 @@ import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import com.cozydesk.app.domain.model.WhiteNoiseState
+import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
 import com.cozydesk.app.ui.workspace.coordinator.BackupPort
 import com.cozydesk.app.ui.workspace.coordinator.CheckInStorePort
 import com.cozydesk.app.ui.workspace.coordinator.FocusPreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.FocusTaskCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.LocalMusicLibraryPort
+import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.MusicLibraryCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.MusicPlaybackPort
 import com.cozydesk.app.ui.workspace.coordinator.MusicPreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.MusicScanResult
+import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteasePlaybackPort
 import com.cozydesk.app.ui.workspace.coordinator.NeteasePreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseSessionCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseSessionPort
 import com.cozydesk.app.ui.workspace.coordinator.PomodoroPort
 import com.cozydesk.app.ui.workspace.coordinator.ShellPreferencesPort
+import com.cozydesk.app.ui.workspace.coordinator.SleepTimerActions
 import com.cozydesk.app.ui.workspace.coordinator.TaskStorePort
 import com.cozydesk.app.ui.workspace.coordinator.WallpaperImportPort
+import com.cozydesk.app.ui.workspace.coordinator.WhiteNoiseActions
 import com.cozydesk.app.ui.workspace.coordinator.WhiteNoiseCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.WhiteNoiseMixerPort
 import com.cozydesk.app.ui.workspace.coordinator.WhiteNoisePreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.WorkspaceShellCoordinator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * 真正需要 Activity / SAF / 权限 / 剪贴板 / Intent 宿主的 8 个平台钩子。
@@ -109,7 +121,9 @@ class WorkspaceViewModel(
     private val neteaseRepository: NeteaseRepository,
     private val musicPlayerController: MusicPlayerController,
     private val whiteNoiseMixerEngine: WhiteNoiseMixerEngine,
-    private val customWallpaperManager: CustomWallpaperManager? = null
+    private val customWallpaperManager: CustomWallpaperManager? = null,
+    private val pomodoroAudioLinkageController: PomodoroAudioLinkageController? = null,
+    private val audioSleepTimerEngine: AudioSleepTimerEngine? = null
 ) : ViewModel() {
 
     private val shellCoordinator = WorkspaceShellCoordinator(
@@ -368,11 +382,15 @@ class WorkspaceViewModel(
         }
     )
 
+    private val sleepTimerStateFlow: StateFlow<SleepTimerState> =
+        audioSleepTimerEngine?.state ?: MutableStateFlow(SleepTimerState())
+
     private val audioStateFlow = combine(
         musicCoordinator.musicState,
-        whiteNoiseCoordinator.whiteNoiseState
-    ) { musicState, whiteNoiseState ->
-        musicState to whiteNoiseState
+        whiteNoiseCoordinator.whiteNoiseState,
+        sleepTimerStateFlow
+    ) { musicState, whiteNoiseState, sleepTimerState ->
+        Triple(musicState, whiteNoiseState, sleepTimerState)
     }
 
     private val shellAndBackupFlow = combine(
@@ -402,7 +420,7 @@ class WorkspaceViewModel(
         insightsBackupCoordinator.insightsFlow,
         audioStateFlow,
         overlayFlow
-    ) { prefs, focusTask, insights, (musicState, whiteNoiseState), (shellAndBackup, neteaseAndLyrics) ->
+    ) { prefs, focusTask, insights, (musicState, whiteNoiseState, sleepTimerState), (shellAndBackup, neteaseAndLyrics) ->
         val (shell, backup) = shellAndBackup
         val (netease, lyrics) = neteaseAndLyrics
         WorkspaceUiState(
@@ -427,7 +445,8 @@ class WorkspaceViewModel(
             weeklyFocusMinutes = insights.weeklyFocusMinutes,
             isBackupBusy = backup.isBackupBusy,
             backupStatusMessage = backup.backupStatusMessage,
-            bannerMessage = shell.bannerMessage
+            bannerMessage = shell.bannerMessage,
+            sleepTimerState = sleepTimerState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -446,29 +465,145 @@ class WorkspaceViewModel(
         musicCoordinator.start()
         whiteNoiseCoordinator.start()
         neteaseCoordinator.start()
+        pomodoroAudioLinkageController?.let { linkage ->
+            viewModelScope.launch {
+                linkage.events.collect(shellCoordinator::showNotice)
+            }
+        }
+        audioSleepTimerEngine?.let { sleepTimer ->
+            viewModelScope.launch {
+                sleepTimer.events.collect(shellCoordinator::showNotice)
+            }
+        }
     }
 
-    fun createActions(hooks: PlatformActionHooks): WorkspaceActions = WorkspaceActions(
-        shell = shellCoordinator.createActions(
-            onPickCustomWallpaper = hooks.onPickCustomWallpaper
-        ),
-        pomodoro = focusTaskCoordinator.createPomodoroActions(
-            onTogglePomodoroStartPause = hooks.onTogglePomodoroStartPause
-        ),
-        tasks = focusTaskCoordinator.createTaskActions(),
-        music = musicCoordinator.createActions(
+    fun createActions(hooks: PlatformActionHooks): WorkspaceActions {
+        val rawMusicActions = musicCoordinator.createActions(
             onImportMusicFolder = hooks.onImportMusicFolder,
             onImportSingleMusicFiles = hooks.onImportSingleMusicFiles
-        ),
-        whiteNoise = whiteNoiseCoordinator,
-        netease = neteaseCoordinator,
-        insightsBackup = insightsBackupCoordinator.createActions(
-            onExportBackupJson = hooks.onExportBackupJson,
-            onImportBackupJson = hooks.onImportBackupJson,
-            onCopyDiagnostics = hooks.onCopyDiagnostics,
-            onOpenGitHubBugIssue = hooks.onOpenGitHubBugIssue
         )
-    )
+        val linkageAwareMusicActions: MusicActions = object : MusicActions by rawMusicActions {
+            override fun playTrack(track: AudioTrack) {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.playTrack(track)
+            }
+
+            override fun togglePlayPause() {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.togglePlayPause()
+            }
+
+            override fun skipNext() {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.skipNext()
+            }
+
+            override fun skipPrevious() {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.skipPrevious()
+            }
+
+            override fun setVolume(volume: Float) {
+                pomodoroAudioLinkageController?.onUserManualMusicVolumeChanged()
+                rawMusicActions.setVolume(volume)
+            }
+        }
+        val linkageAwareWhiteNoiseActions: WhiteNoiseActions =
+            object : WhiteNoiseActions by whiteNoiseCoordinator {
+                override fun toggleTrack(id: WhiteNoiseId) {
+                    pomodoroAudioLinkageController?.onUserManualWhiteNoiseAction()
+                    whiteNoiseCoordinator.toggleTrack(id)
+                }
+
+                override fun setTrackVolume(id: WhiteNoiseId, volume: Float) {
+                    pomodoroAudioLinkageController?.onUserManualWhiteNoiseAction()
+                    whiteNoiseCoordinator.setTrackVolume(id, volume)
+                }
+
+                override fun setMasterVolume(volume: Float) {
+                    pomodoroAudioLinkageController?.onUserManualWhiteNoiseAction()
+                    whiteNoiseCoordinator.setMasterVolume(volume)
+                }
+
+                override fun toggleAll() {
+                    pomodoroAudioLinkageController?.onUserManualWhiteNoiseAction()
+                    whiteNoiseCoordinator.toggleAll()
+                }
+
+                override fun selectPreset(slotIndex: Int) {
+                    pomodoroAudioLinkageController?.onUserManualWhiteNoiseAction()
+                    whiteNoiseCoordinator.selectPreset(slotIndex)
+                }
+            }
+        val linkageAwareNeteaseActions: NeteaseActions =
+            object : NeteaseActions by neteaseCoordinator {
+                override fun playTrack(track: AudioTrack) {
+                    pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                    neteaseCoordinator.playTrack(track)
+                }
+            }
+        val audioLinkageActions = AudioLinkageActions(
+            onSetAutoStartWhiteNoiseOnFocus = { enabled ->
+                viewModelScope.launch {
+                    preferencesRepository.setAutoStartWhiteNoiseOnFocus(enabled)
+                }
+            },
+            onSetAutoResumeMusicOnFocus = { enabled ->
+                viewModelScope.launch {
+                    preferencesRepository.setAutoResumeMusicOnFocus(enabled)
+                }
+            },
+            onSetBreakAudioBehavior = { behavior ->
+                viewModelScope.launch {
+                    preferencesRepository.setBreakAudioBehavior(behavior)
+                }
+            },
+            onSetBreakDuckVolumeRatio = { ratio ->
+                viewModelScope.launch {
+                    preferencesRepository.setBreakDuckVolumeRatio(ratio)
+                }
+            },
+            onSetAutoStartBreakAfterFocus = { enabled ->
+                viewModelScope.launch {
+                    preferencesRepository.setAutoStartBreakAfterFocus(enabled)
+                }
+            },
+            onSetAutoStartNextFocusAfterBreak = { enabled ->
+                viewModelScope.launch {
+                    preferencesRepository.setAutoStartNextFocusAfterBreak(enabled)
+                }
+            }
+        )
+        val sleepTimerActions = audioSleepTimerEngine?.let { engine ->
+            SleepTimerActions(
+                onStart = { minutes, scope -> engine.start(minutes, scope) },
+                onSelectScope = { scope -> engine.updateScope(scope) },
+                onExtend15Minutes = { engine.extendByMinutes(AudioSleepTimerEngine.EXTEND_MINUTES) },
+                onCancel = { engine.cancel() }
+            )
+        } ?: SleepTimerActions.NoOp
+
+        return WorkspaceActions(
+            shell = shellCoordinator.createActions(
+                onPickCustomWallpaper = hooks.onPickCustomWallpaper
+            ),
+            pomodoro = focusTaskCoordinator.createPomodoroActions(
+                onTogglePomodoroStartPause = hooks.onTogglePomodoroStartPause
+            ),
+            tasks = focusTaskCoordinator.createTaskActions(),
+            music = linkageAwareMusicActions,
+            whiteNoise = linkageAwareWhiteNoiseActions,
+            netease = linkageAwareNeteaseActions,
+            insightsBackup = insightsBackupCoordinator.createActions(
+                onExportBackupJson = hooks.onExportBackupJson,
+                onImportBackupJson = hooks.onImportBackupJson,
+                onCopyDiagnostics = hooks.onCopyDiagnostics,
+                onOpenGitHubBugIssue = hooks.onOpenGitHubBugIssue
+            ),
+            audioLinkage = audioLinkageActions,
+            sleepTimer = sleepTimerActions
+        )
+    }
 
     // === 供 MainActivity 权限/SAF/导出导入回调直接调用的薄入口 ===
 
@@ -554,7 +689,9 @@ class WorkspaceViewModel(
                     neteaseRepository = container.neteaseRepository,
                     musicPlayerController = container.musicPlayerController,
                     whiteNoiseMixerEngine = container.whiteNoiseMixerEngine,
-                    customWallpaperManager = container.customWallpaperManager
+                    customWallpaperManager = container.customWallpaperManager,
+                    pomodoroAudioLinkageController = container.pomodoroAudioLinkageController,
+                    audioSleepTimerEngine = container.audioSleepTimerEngine
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

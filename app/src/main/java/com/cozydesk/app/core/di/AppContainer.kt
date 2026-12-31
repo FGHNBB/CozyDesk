@@ -1,7 +1,11 @@
 package com.cozydesk.app.core.di
 
 import android.content.Context
+import com.cozydesk.app.core.audio.AudioSleepTimerEngine
 import com.cozydesk.app.core.audio.MusicPlayerController
+import com.cozydesk.app.core.audio.PomodoroAudioLinkageController
+import com.cozydesk.app.core.audio.PomodoroLinkageAudioPort
+import com.cozydesk.app.core.audio.SleepTimerAudioPort
 import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
@@ -17,6 +21,8 @@ import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.contract.NeteaseDataSource
+import com.cozydesk.app.domain.model.UserPreferences
+import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +39,17 @@ class AppContainer(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var latestPreferencesSnapshot: UserPreferences = UserPreferences()
+
+    init {
+        containerScope.launch {
+            userPreferencesRepository.preferencesFlow.collect { prefs ->
+                latestPreferencesSnapshot = prefs
+            }
+        }
+    }
 
     val database: CozyDeskDatabase by lazy {
         CozyDeskDatabase.create(appContext)
@@ -134,5 +151,72 @@ class AppContainer(context: Context) {
                     }
             }
         }
+    }
+
+    val pomodoroAudioLinkageController: PomodoroAudioLinkageController by lazy {
+        PomodoroAudioLinkageController(
+            scope = containerScope,
+            audioPort = object : PomodoroLinkageAudioPort {
+                override val isMusicPlaying: Boolean
+                    get() = musicPlayerController.state.value.isPlaying
+                override val hasActiveMusicQueue: Boolean
+                    get() = musicPlayerController.state.value.hasActiveQueue
+                override val isWhiteNoisePlaying: Boolean
+                    get() = whiteNoiseMixerEngine.state.value.hasActiveTrack
+
+                override fun captureWhiteNoiseSnapshot(): WhiteNoiseSnapshot? =
+                    whiteNoiseMixerEngine.state.value.toSnapshot().sanitized()
+
+                override fun getFallbackWhiteNoiseSnapshot(): WhiteNoiseSnapshot? {
+                    val prefs = latestPreferencesSnapshot
+                    return prefs.lastWhiteNoiseToggleSnapshot?.sanitized()
+                        ?: prefs.activeWhiteNoisePresetSlot
+                            ?.let { idx -> prefs.whiteNoisePresets.getOrNull(idx) }
+                            ?.toSnapshot()
+                }
+
+                override fun resumeMusic() = musicPlayerController.resumePlayback()
+                override fun pauseMusic() = musicPlayerController.pausePlayback()
+                override fun setMusicLinkageGain(multiplier: Float) =
+                    musicPlayerController.setLinkageGainMultiplier(multiplier)
+
+                override fun restoreWhiteNoiseFromSnapshot(snapshot: WhiteNoiseSnapshot) {
+                    whiteNoiseMixerEngine.restoreState(
+                        enabledIds = snapshot.enabledIds,
+                        volumes = snapshot.volumes,
+                        masterVolume = snapshot.masterVolume
+                    )
+                }
+
+                override fun pauseWhiteNoise() = whiteNoiseMixerEngine.turnOffAll()
+                override fun setWhiteNoiseLinkageGain(multiplier: Float) =
+                    whiteNoiseMixerEngine.setLinkageGainMultiplier(multiplier)
+            }
+        ).also { controller ->
+            controller.observe(
+                timerStateFlow = pomodoroEngine.state,
+                preferencesFlow = userPreferencesRepository.preferencesFlow
+            )
+        }
+    }
+
+    val audioSleepTimerEngine: AudioSleepTimerEngine by lazy {
+        AudioSleepTimerEngine(
+            scope = containerScope,
+            audioPort = object : SleepTimerAudioPort {
+                override fun setMusicFadeMultiplier(multiplier: Float) =
+                    musicPlayerController.setSleepFadeGainMultiplier(multiplier)
+
+                override fun setWhiteNoiseFadeMultiplier(multiplier: Float) =
+                    whiteNoiseMixerEngine.setSleepFadeGainMultiplier(multiplier)
+
+                override fun stopMusic() = musicPlayerController.pausePlayback()
+                override fun stopWhiteNoise() = whiteNoiseMixerEngine.turnOffAll()
+            },
+            elapsedRealtimeProvider = { android.os.SystemClock.elapsedRealtime() },
+            onTimerExpired = { expiredScope ->
+                pomodoroAudioLinkageController.onSleepTimerExpired(expiredScope)
+            }
+        )
     }
 }

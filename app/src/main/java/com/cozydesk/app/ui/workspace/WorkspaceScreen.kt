@@ -267,7 +267,8 @@ fun WorkspaceScreen(
                                         pomodoroActions = actions.pomodoro,
                                         musicActions = actions.music,
                                         neteaseActions = actions.netease,
-                                        insightsBackupActions = actions.insightsBackup
+                                        insightsBackupActions = actions.insightsBackup,
+                                        audioLinkageActions = actions.audioLinkage
                                     )
                                 }
                             }
@@ -300,6 +301,8 @@ fun WorkspaceScreen(
                             onOpenSettings = {
                                 actions.shell.onSelectDestination(WorkspaceDestination.SETTINGS)
                             },
+                            sleepTimerState = uiState.sleepTimerState,
+                            sleepTimerActions = actions.sleepTimer,
                             modifier = Modifier.width(sideDrawerWidth)
                         )
                     }
@@ -349,6 +352,8 @@ fun WorkspaceScreen(
                                 actions.shell.onToggleMusicDrawer()
                                 actions.shell.onSelectDestination(WorkspaceDestination.SETTINGS)
                             },
+                            sleepTimerState = uiState.sleepTimerState,
+                            sleepTimerActions = actions.sleepTimer,
                             modifier = Modifier.width(sideDrawerWidth)
                         )
                     }

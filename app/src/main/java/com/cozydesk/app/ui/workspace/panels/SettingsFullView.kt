@@ -55,6 +55,7 @@ import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
+import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
 import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
@@ -83,7 +84,8 @@ fun SettingsFullView(
     insightsBackupActions: InsightsBackupActions,
     modifier: Modifier = Modifier,
     isBackupBusy: Boolean = false,
-    backupStatusMessage: String? = null
+    backupStatusMessage: String? = null,
+    audioLinkageActions: AudioLinkageActions = AudioLinkageActions.NoOp
 ) {
     val deskColors = CozyDeskTheme.colors
 
@@ -213,6 +215,14 @@ fun SettingsFullView(
                         onCheckedChange = shellActions.onSetStaticBackgroundPowerSave
                     )
                 }
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // 2.2 PRD #4: 专注音频联动
+                SettingsAudioLinkageSection(
+                    preferences = preferences,
+                    audioLinkageActions = audioLinkageActions
+                )
 
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
 

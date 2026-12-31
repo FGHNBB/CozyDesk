@@ -13,6 +13,7 @@ import com.cozydesk.app.domain.model.BackupPreferences
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.BackupTask
+import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.LyricColorPreset
@@ -106,7 +107,13 @@ object BackupCodec {
             whiteNoisePresets = WhiteNoisePresetSlot.sanitizeList(backup.whiteNoisePresets),
             activeWhiteNoisePresetSlot = backup.activeWhiteNoisePresetSlot
                 ?.takeIf { it in 0 until WhiteNoisePresetSlot.SLOT_COUNT },
-            lastWhiteNoiseToggleSnapshot = backup.lastWhiteNoiseToggleSnapshot?.sanitized()
+            lastWhiteNoiseToggleSnapshot = backup.lastWhiteNoiseToggleSnapshot?.sanitized(),
+            autoStartWhiteNoiseOnFocus = backup.autoStartWhiteNoiseOnFocus,
+            autoResumeMusicOnFocus = backup.autoResumeMusicOnFocus,
+            breakAudioBehavior = BreakAudioBehavior.fromName(backup.breakAudioBehavior).name,
+            breakDuckVolumeRatio = BreakAudioBehavior.sanitizeDuckVolumeRatio(backup.breakDuckVolumeRatio),
+            autoStartBreakAfterFocus = backup.autoStartBreakAfterFocus,
+            autoStartNextFocusAfterBreak = backup.autoStartNextFocusAfterBreak
         )
     }
 
@@ -144,7 +151,13 @@ object BackupCodec {
                 lyricAlpha = prefs.lyricStyle.alpha,
                 whiteNoisePresets = prefs.whiteNoisePresets,
                 activeWhiteNoisePresetSlot = prefs.activeWhiteNoisePresetSlot,
-                lastWhiteNoiseToggleSnapshot = prefs.lastWhiteNoiseToggleSnapshot
+                lastWhiteNoiseToggleSnapshot = prefs.lastWhiteNoiseToggleSnapshot,
+                autoStartWhiteNoiseOnFocus = prefs.autoStartWhiteNoiseOnFocus,
+                autoResumeMusicOnFocus = prefs.autoResumeMusicOnFocus,
+                breakAudioBehavior = prefs.breakAudioBehavior.name,
+                breakDuckVolumeRatio = prefs.breakDuckVolumeRatio,
+                autoStartBreakAfterFocus = prefs.autoStartBreakAfterFocus,
+                autoStartNextFocusAfterBreak = prefs.autoStartNextFocusAfterBreak
             )
         )
     }

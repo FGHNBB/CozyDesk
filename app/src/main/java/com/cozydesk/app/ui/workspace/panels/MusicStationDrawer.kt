@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -36,11 +37,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.cozydesk.app.core.audio.SleepTimerState
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseUiState
@@ -50,8 +55,10 @@ import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
+import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
+import com.cozydesk.app.ui.workspace.coordinator.SleepTimerActions
 import com.cozydesk.app.ui.workspace.coordinator.WhiteNoiseActions
 
 /**
@@ -73,9 +80,12 @@ fun MusicStationDrawer(
     neteaseActions: NeteaseActions,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sleepTimerState: SleepTimerState = SleepTimerState(),
+    sleepTimerActions: SleepTimerActions = SleepTimerActions.NoOp
 ) {
     val deskColors = CozyDeskTheme.colors
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
     val neteaseAccount = neteaseState.account
     val isNeteaseConnected = neteaseAccount.isLoggedIn ||
         neteaseAccount.isPublicUidOnly ||
@@ -120,6 +130,53 @@ fun MusicStationDrawer(
                             color = deskColors.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
+                        // PRD #9: 纯音频定时淡出入口按钮（关闭时低调，运行时显示剩余 MM:SS）
+                        if (sleepTimerState.isRunning) {
+                            Surface(
+                                onClick = { showSleepTimerDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = deskColors.primaryAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bedtime,
+                                        contentDescription = "定时淡出运行中",
+                                        tint = deskColors.primaryAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = sleepTimerState.formattedRemaining,
+                                        style = TabularNumberTextStyle.copy(
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize
+                                        ),
+                                        color = deskColors.primaryAccent,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                onClick = { showSleepTimerDialog = true },
+                                modifier = Modifier.size(28.dp),
+                                shape = CircleShape,
+                                color = deskColors.trackInactive.copy(alpha = 0.55f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bedtime,
+                                        contentDescription = "定时淡出",
+                                        tint = deskColors.textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             onClick = onClose,
                             modifier = Modifier.size(28.dp),
@@ -188,6 +245,14 @@ fun MusicStationDrawer(
                 )
             }
         }
+    }
+
+    if (showSleepTimerDialog) {
+        SleepTimerDialog(
+            state = sleepTimerState,
+            actions = sleepTimerActions,
+            onDismiss = { showSleepTimerDialog = false }
+        )
     }
 }
 

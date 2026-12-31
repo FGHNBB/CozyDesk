@@ -165,7 +165,14 @@ data class BackupPreferences(
     val lyricAlpha: Float = LyricStyleConfig.DEFAULT_ALPHA,
     val whiteNoisePresets: List<WhiteNoisePresetSlot> = WhiteNoisePresetSlot.emptySlots(),
     val activeWhiteNoisePresetSlot: Int? = null,
-    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null
+    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null,
+    // PRD #4: 番茄钟音频联动（带默认值，100% 兼容旧版 v1 备份 JSON）
+    val autoStartWhiteNoiseOnFocus: Boolean = false,
+    val autoResumeMusicOnFocus: Boolean = false,
+    val breakAudioBehavior: String = BreakAudioBehavior.KEEP_PLAYING.name,
+    val breakDuckVolumeRatio: Float = BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,
+    val autoStartBreakAfterFocus: Boolean = false,
+    val autoStartNextFocusAfterBreak: Boolean = false
 )
 
 /**

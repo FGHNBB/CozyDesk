@@ -140,4 +140,28 @@ class PomodoroTimerEngineTest {
         harness.engine.setCustomDurationMinutes(minutes = 26, saveAsDefault = false)
         assertEquals(26 * 60, harness.engine.state.value.displaySeconds)
     }
+
+    @Test
+    fun autoAdvanceFlags_startBreakAndNextFocusAutomaticallyWhenEnabled() {
+        val harness = EngineHarness(
+            initialPrefs = UserPreferences(
+                focusMinutes = 25,
+                shortBreakMinutes = 5,
+                longBreakMinutes = 15,
+                autoStartBreakAfterFocus = true,
+                autoStartNextFocusAfterBreak = true
+            )
+        )
+
+        harness.engine.start()
+        harness.nowElapsedMs += 25 * 60 * 1_000L
+        assertTrue(harness.engine.evaluateTickAtCurrentClock())
+        assertEquals(PomodoroMode.SHORT_BREAK, harness.engine.state.value.mode)
+        assertTrue("Break should auto-start", harness.engine.state.value.isRunning)
+
+        harness.nowElapsedMs += 5 * 60 * 1_000L
+        assertTrue(harness.engine.evaluateTickAtCurrentClock())
+        assertEquals(PomodoroMode.FOCUS, harness.engine.state.value.mode)
+        assertTrue("Next focus should auto-start", harness.engine.state.value.isRunning)
+    }
 }

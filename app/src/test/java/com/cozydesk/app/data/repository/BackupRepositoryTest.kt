@@ -5,6 +5,7 @@ import com.cozydesk.app.domain.model.BackupPayload
 import com.cozydesk.app.domain.model.BackupPreferences
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupTask
+import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
@@ -258,10 +259,22 @@ class BackupRepositoryTest {
                 enabledIds = setOf("only_invalid"),
                 volumes = mapOf("only_invalid" to 0.4f),
                 masterVolume = 0.6f
-            )
+            ),
+            autoStartWhiteNoiseOnFocus = true,
+            autoResumeMusicOnFocus = true,
+            breakAudioBehavior = "INVALID_BEHAVIOR",
+            breakDuckVolumeRatio = 0.95f,
+            autoStartBreakAfterFocus = true,
+            autoStartNextFocusAfterBreak = true
         )
 
         val sanitized = BackupCodec.sanitizeBackupPreferences(rawExtended)
+        assertTrue(sanitized.autoStartWhiteNoiseOnFocus)
+        assertTrue(sanitized.autoResumeMusicOnFocus)
+        assertEquals(BreakAudioBehavior.KEEP_PLAYING.name, sanitized.breakAudioBehavior)
+        assertEquals(BreakAudioBehavior.MAX_DUCK_VOLUME_RATIO, sanitized.breakDuckVolumeRatio, 0.0001f)
+        assertTrue(sanitized.autoStartBreakAfterFocus)
+        assertTrue(sanitized.autoStartNextFocusAfterBreak)
         assertEquals(DeskScene.AFTERNOON_SUN.id, sanitized.selectedSceneId)
         assertEquals(NeteaseQualityLevel.HIGHER.apiValue, sanitized.neteaseQualityLevel)
         assertFalse(sanitized.skipVipPreview)
@@ -302,6 +315,16 @@ class BackupRepositoryTest {
         assertEquals(WhiteNoisePresetSlot.SLOT_COUNT, decoded.preferences.whiteNoisePresets.size)
         assertNull(decoded.preferences.activeWhiteNoisePresetSlot)
         assertNull(decoded.preferences.lastWhiteNoiseToggleSnapshot)
+        assertFalse(decoded.preferences.autoStartWhiteNoiseOnFocus)
+        assertFalse(decoded.preferences.autoResumeMusicOnFocus)
+        assertEquals(BreakAudioBehavior.KEEP_PLAYING.name, decoded.preferences.breakAudioBehavior)
+        assertEquals(
+            BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,
+            decoded.preferences.breakDuckVolumeRatio,
+            0.0001f
+        )
+        assertFalse(decoded.preferences.autoStartBreakAfterFocus)
+        assertFalse(decoded.preferences.autoStartNextFocusAfterBreak)
     }
 
     private class FakeBackupStoreAdapter(

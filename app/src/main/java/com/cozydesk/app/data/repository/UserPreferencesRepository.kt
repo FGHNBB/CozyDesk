@@ -16,6 +16,7 @@ import com.cozydesk.app.data.local.CookieCipher
 import com.cozydesk.app.data.local.KeystoreCookieCipher
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.BackupPreferences
+import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
@@ -111,6 +112,14 @@ class UserPreferencesRepository(
         val WHITE_NOISE_PRESETS = stringPreferencesKey("white_noise_presets")
         val ACTIVE_WHITE_NOISE_PRESET_SLOT = intPreferencesKey("active_white_noise_preset_slot")
         val LAST_WHITE_NOISE_TOGGLE_SNAPSHOT = stringPreferencesKey("last_white_noise_toggle_snapshot")
+
+        // PRD #4: 番茄钟音频联动与自动衔接偏好
+        val AUTO_START_WHITE_NOISE_ON_FOCUS = booleanPreferencesKey("auto_start_white_noise_on_focus")
+        val AUTO_RESUME_MUSIC_ON_FOCUS = booleanPreferencesKey("auto_resume_music_on_focus")
+        val BREAK_AUDIO_BEHAVIOR = stringPreferencesKey("break_audio_behavior")
+        val BREAK_DUCK_VOLUME_RATIO = floatPreferencesKey("break_duck_volume_ratio")
+        val AUTO_START_BREAK_AFTER_FOCUS = booleanPreferencesKey("auto_start_break_after_focus")
+        val AUTO_START_NEXT_FOCUS_AFTER_BREAK = booleanPreferencesKey("auto_start_next_focus_after_break")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -153,6 +162,10 @@ class UserPreferencesRepository(
             val lastWhiteNoiseToggleSnapshot = decodeWhiteNoiseSnapshot(
                 prefs[Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT]
             )
+            val breakAudioBehavior = BreakAudioBehavior.fromName(prefs[Keys.BREAK_AUDIO_BEHAVIOR])
+            val breakDuckVolumeRatio = BreakAudioBehavior.sanitizeDuckVolumeRatio(
+                prefs[Keys.BREAK_DUCK_VOLUME_RATIO] ?: BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO
+            )
 
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
@@ -185,7 +198,13 @@ class UserPreferencesRepository(
                 defaultMusicSource = defaultMusicSource,
                 whiteNoisePresets = whiteNoisePresets,
                 activeWhiteNoisePresetSlot = activeWhiteNoisePresetSlot,
-                lastWhiteNoiseToggleSnapshot = lastWhiteNoiseToggleSnapshot
+                lastWhiteNoiseToggleSnapshot = lastWhiteNoiseToggleSnapshot,
+                autoStartWhiteNoiseOnFocus = prefs[Keys.AUTO_START_WHITE_NOISE_ON_FOCUS] ?: false,
+                autoResumeMusicOnFocus = prefs[Keys.AUTO_RESUME_MUSIC_ON_FOCUS] ?: false,
+                breakAudioBehavior = breakAudioBehavior,
+                breakDuckVolumeRatio = breakDuckVolumeRatio,
+                autoStartBreakAfterFocus = prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] ?: false,
+                autoStartNextFocusAfterBreak = prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] ?: false
             )
         }
 
@@ -511,6 +530,34 @@ class UserPreferencesRepository(
         }
     }
 
+    // --- PRD #4: 番茄钟音频联动与自动衔接偏好 ---
+
+    suspend fun setAutoStartWhiteNoiseOnFocus(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_START_WHITE_NOISE_ON_FOCUS] = enabled }
+    }
+
+    suspend fun setAutoResumeMusicOnFocus(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_RESUME_MUSIC_ON_FOCUS] = enabled }
+    }
+
+    suspend fun setBreakAudioBehavior(behavior: BreakAudioBehavior) {
+        dataStore.edit { it[Keys.BREAK_AUDIO_BEHAVIOR] = behavior.name }
+    }
+
+    suspend fun setBreakDuckVolumeRatio(ratio: Float) {
+        dataStore.edit {
+            it[Keys.BREAK_DUCK_VOLUME_RATIO] = BreakAudioBehavior.sanitizeDuckVolumeRatio(ratio)
+        }
+    }
+
+    suspend fun setAutoStartBreakAfterFocus(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_START_BREAK_AFTER_FOCUS] = enabled }
+    }
+
+    suspend fun setAutoStartNextFocusAfterBreak(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] = enabled }
+    }
+
     /**
      * 抓取当前全部非敏感可备份偏好快照（严格排除 Cookie、账号、壁纸与 SAF 授权目录）。
      */
@@ -564,6 +611,12 @@ class UserPreferencesRepository(
             } else {
                 prefs[Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT] = cookieJson.encodeToString(toggleSnapshot)
             }
+            prefs[Keys.AUTO_START_WHITE_NOISE_ON_FOCUS] = safe.autoStartWhiteNoiseOnFocus
+            prefs[Keys.AUTO_RESUME_MUSIC_ON_FOCUS] = safe.autoResumeMusicOnFocus
+            prefs[Keys.BREAK_AUDIO_BEHAVIOR] = safe.breakAudioBehavior
+            prefs[Keys.BREAK_DUCK_VOLUME_RATIO] = safe.breakDuckVolumeRatio
+            prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] = safe.autoStartBreakAfterFocus
+            prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] = safe.autoStartNextFocusAfterBreak
         }
     }
 

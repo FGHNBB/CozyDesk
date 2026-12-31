@@ -56,6 +56,9 @@ class WhiteNoiseMixerEngine(context: Context) {
     private var isStandaloneFgsRunning = false
     private var isPausedByInterruption = false
     private var interruptionGainMultiplier = 1f
+    // PRD #4 / PRD #9: 临时增益系数（绝不修改 track.volume 与 masterVolume）
+    private var linkageGainMultiplier = 1f
+    private var sleepFadeGainMultiplier = 1f
 
     private val audioManager: AudioManager? =
         appContext.getSystemService(AudioManager::class.java)
@@ -211,6 +214,42 @@ class WhiteNoiseMixerEngine(context: Context) {
     }
 
     /**
+     * 调整番茄钟音频联动临时增益系数（0f..1f），不修改各音轨与总音量滑块值。
+     */
+    fun setLinkageGainMultiplier(multiplier: Float) {
+        synchronized(lock) {
+            if (isReleased) return
+            val clamped = if (multiplier.isFinite()) multiplier.coerceIn(0f, 1f) else 1f
+            if (linkageGainMultiplier == clamped) return
+            linkageGainMultiplier = clamped
+            val state = _state.value
+            state.tracks.forEach { track ->
+                if (track.isEnabled) {
+                    applyChannelStateLocked(track, state.masterVolume)
+                }
+            }
+        }
+    }
+
+    /**
+     * 调整定时淡出临时增益系数（0f..1f），不修改各音轨与总音量滑块值。
+     */
+    fun setSleepFadeGainMultiplier(multiplier: Float) {
+        synchronized(lock) {
+            if (isReleased) return
+            val clamped = if (multiplier.isFinite()) multiplier.coerceIn(0f, 1f) else 1f
+            if (sleepFadeGainMultiplier == clamped) return
+            sleepFadeGainMultiplier = clamped
+            val state = _state.value
+            state.tracks.forEach { track ->
+                if (track.isEnabled) {
+                    applyChannelStateLocked(track, state.masterVolume)
+                }
+            }
+        }
+    }
+
+    /**
      * 一键关闭全部白噪音通道（保留各路已调好的音量滑块值，方便下次恢复）。
      */
     fun turnOffAll() {
@@ -275,8 +314,13 @@ class WhiteNoiseMixerEngine(context: Context) {
     }
 
     private fun applyChannelStateLocked(track: WhiteNoiseTrack, masterVolume: Float) {
-        val effectiveVolume = (track.volume * masterVolume * interruptionGainMultiplier)
-            .coerceIn(0f, 1f)
+        val effectiveVolume = (
+            track.volume *
+                masterVolume *
+                interruptionGainMultiplier *
+                linkageGainMultiplier *
+                sleepFadeGainMultiplier
+            ).coerceIn(0f, 1f)
         if (track.isEnabled && track.volume > ENABLE_THRESHOLD && !isPausedByInterruption) {
             val player = getOrCreateChannelLocked(track.id)
             player.setVolume(effectiveVolume)

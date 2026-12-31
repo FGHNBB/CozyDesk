@@ -109,7 +109,14 @@ data class UserPreferences(
     // 白噪音 5 个手动预设槽位（默认全部置空、不自动保存）、上次选中槽位与一键关闭前的恢复快照
     val whiteNoisePresets: List<WhiteNoisePresetSlot> = WhiteNoisePresetSlot.emptySlots(),
     val activeWhiteNoisePresetSlot: Int? = null,
-    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null
+    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null,
+    // PRD #4: 番茄钟音频联动与自动衔接偏好（默认全关/保持播放，零影响既有行为）
+    val autoStartWhiteNoiseOnFocus: Boolean = false,
+    val autoResumeMusicOnFocus: Boolean = false,
+    val breakAudioBehavior: BreakAudioBehavior = BreakAudioBehavior.KEEP_PLAYING,
+    val breakDuckVolumeRatio: Float = BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,
+    val autoStartBreakAfterFocus: Boolean = false,
+    val autoStartNextFocusAfterBreak: Boolean = false
 ) {
     val deskScene: DeskScene
         get() {
@@ -335,5 +342,33 @@ data class LyricStyleConfig(
         const val MIN_ALPHA: Float = 0.35f
         const val MAX_ALPHA: Float = 1.0f
         const val DEFAULT_ALPHA: Float = 0.90f
+    }
+}
+
+/**
+ * 番茄钟进入休息时段时的音频联动策略（PRD #4）。
+ */
+enum class BreakAudioBehavior(
+    val label: String,
+    val description: String
+) {
+    KEEP_PLAYING("保持播放", "休息时维持当前音乐与白噪音音量"),
+    DUCK_VOLUME("压低音量", "休息时平滑压低音量，回到专注后自动恢复"),
+    PAUSE("自动暂停", "休息时平滑淡出并暂停，回到专注后自动恢复");
+
+    companion object {
+        const val MIN_DUCK_VOLUME_RATIO: Float = 0.10f
+        const val MAX_DUCK_VOLUME_RATIO: Float = 0.60f
+        const val DEFAULT_DUCK_VOLUME_RATIO: Float = 0.25f
+
+        fun fromName(raw: String?): BreakAudioBehavior =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: KEEP_PLAYING
+
+        fun sanitizeDuckVolumeRatio(value: Float): Float =
+            if (value.isFinite()) {
+                value.coerceIn(MIN_DUCK_VOLUME_RATIO, MAX_DUCK_VOLUME_RATIO)
+            } else {
+                DEFAULT_DUCK_VOLUME_RATIO
+            }
     }
 }

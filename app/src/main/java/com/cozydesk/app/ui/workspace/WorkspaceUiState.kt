@@ -1,5 +1,6 @@
 package com.cozydesk.app.ui.workspace
 
+import com.cozydesk.app.core.audio.SleepTimerState
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
@@ -41,7 +42,8 @@ data class WorkspaceUiState(
     val weeklyFocusMinutes: Int = 0,
     val isBackupBusy: Boolean = false,
     val backupStatusMessage: String? = null,
-    val bannerMessage: String? = null
+    val bannerMessage: String? = null,
+    val sleepTimerState: SleepTimerState = SleepTimerState()
 ) {
     val themeMode: ThemeMode
         get() = preferences.themeMode
