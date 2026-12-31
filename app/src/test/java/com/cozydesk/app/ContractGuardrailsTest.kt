@@ -196,6 +196,8 @@ class ContractGuardrailsTest {
         assertEquals(96.dp, WindowLayoutPolicy.estimatedPomodoroBannerHeight(600.dp))
         assertEquals(114.dp, WindowLayoutPolicy.estimatedPomodoroBannerHeight(360.dp))
         assertEquals(142.dp, WindowLayoutPolicy.estimatedPomodoroBannerHeight(359.dp))
+        assertEquals(760.dp, WindowLayoutPolicy.focusBannerMaxWidth(600.dp))
+        assertEquals(560.dp, WindowLayoutPolicy.focusBannerMaxWidth(599.dp))
     }
 
     @Test

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -189,36 +190,51 @@ fun WorkspaceScreen(
                         ) { destination ->
                             when (destination) {
                                 WorkspaceDestination.FOCUS_SPACE -> {
-                                    // 专注空间：顶部番茄钟横幅 + 倒数日细胶囊 + 可折叠「杂念速记 / 草稿纸」卡片
-                                    Column(
+                                    // 专注空间：顶部番茄钟横幅 + 同宽同风格倒数日卡片 + 同宽可折叠「杂念速记 / 草稿纸」卡片
+                                    BoxWithConstraints(
                                         modifier = Modifier.fillMaxSize(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(if (isCompactWindow) 8.dp else 10.dp)
+                                        contentAlignment = Alignment.TopCenter
                                     ) {
-                                        DeskPomodoroWidget(
-                                            state = uiState.pomodoro,
-                                            todayStats = uiState.todayStats,
-                                            activeTasks = uiState.activeTasks,
-                                            compactLayout = isCompactWindow,
-                                            pomodoroActions = actions.pomodoro,
-                                            taskActions = actions.tasks,
-                                            onEnterPureFullscreen = actions.shell.onEnterPureFullscreen
-                                        )
+                                        val focusBannerMaxWidth =
+                                            WindowLayoutPolicy.focusBannerMaxWidth(maxWidth)
 
-                                        if (uiState.preferences.showFocusCountdownPill) {
-                                            FocusCountdownPillBar(
-                                                pill = uiState.companion.focusCountdownPill,
+                                        Column(
+                                            modifier = Modifier
+                                                .widthIn(max = focusBannerMaxWidth)
+                                                .fillMaxWidth()
+                                                .fillMaxHeight(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(if (isCompactWindow) 8.dp else 10.dp)
+                                        ) {
+                                            DeskPomodoroWidget(
+                                                state = uiState.pomodoro,
+                                                todayStats = uiState.todayStats,
+                                                activeTasks = uiState.activeTasks,
                                                 compactLayout = isCompactWindow,
-                                                onOpenManager = actions.companion.onOpenCountdownManager
+                                                pomodoroActions = actions.pomodoro,
+                                                taskActions = actions.tasks,
+                                                onEnterPureFullscreen = actions.shell.onEnterPureFullscreen,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            if (uiState.preferences.showFocusCountdownPill) {
+                                                FocusCountdownPillBar(
+                                                    pill = uiState.companion.focusCountdownPill,
+                                                    compactLayout = isCompactWindow,
+                                                    onOpenManager = actions.companion.onOpenCountdownManager,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+
+                                            FocusCompanionCard(
+                                                state = uiState.companion,
+                                                actions = actions.companion,
+                                                compactLayout = isCompactWindow,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(1f, fill = false)
                                             )
                                         }
-
-                                        FocusCompanionCard(
-                                            state = uiState.companion,
-                                            actions = actions.companion,
-                                            compactLayout = isCompactWindow,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
                                     }
                                 }
 

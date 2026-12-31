@@ -110,69 +110,91 @@ fun FocusCountdownPillBar(
 
     DeskSurface(
         onClick = onOpenManager,
-        modifier = modifier.widthIn(max = 600.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (pill != null && !pill.isAllExpired) {
-                deskColors.primaryAccent.copy(alpha = 0.36f)
-            } else {
-                deskColors.cardBorder
-            }
-        )
+        border = BorderStroke(1.dp, deskColors.cardBorder)
     ) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(
-                    horizontal = if (compactLayout) 12.dp else 16.dp,
-                    vertical = if (compactLayout) 7.dp else 8.dp
+                    horizontal = 16.dp,
+                    vertical = if (compactLayout) 9.dp else 11.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Flag,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(16.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(
+                        color = accentColor.copy(alpha = 0.14f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
 
             if (pill == null) {
                 Text(
-                    text = "添加备考 / 重要节点倒数日 · 点击管理",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "添加备考 / 重要节点倒数日",
+                    style = MaterialTheme.typography.labelLarge,
                     color = deskColors.textSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = deskColors.trackInactive.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = "点击管理",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = deskColors.textSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             } else {
-                if (!pill.event.tag.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = deskColors.primaryAccent.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = pill.event.tag,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = deskColors.primaryAccent,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!pill.event.tag.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = deskColors.primaryAccent.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = pill.event.tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = deskColors.primaryAccent,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                     }
+
+                    Text(
+                        text = pill.event.title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = deskColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                Text(
-                    text = pill.event.title,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = deskColors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = if (pill.isAllExpired) {
                         deskColors.trackInactive.copy(alpha = 0.72f)
                     } else {
@@ -182,12 +204,12 @@ fun FocusCountdownPillBar(
                     Text(
                         text = pill.displayText,
                         style = TabularNumberTextStyle.copy(
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = if (pill.isAllExpired) deskColors.textSecondary else deskColors.primaryAccent,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -213,15 +235,20 @@ fun FocusCompanionCard(
     if (!state.isPanelExpanded) {
         DeskSurface(
             onClick = actions.onTogglePanelExpanded,
-            modifier = modifier,
-            shape = RoundedCornerShape(16.dp),
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCard,
             border = BorderStroke(1.dp, deskColors.cardBorder)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = if (compactLayout) 9.dp else 11.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
                     imageVector = if (state.selectedTab == DeskCompanionTab.QUICK_NOTES) {
@@ -231,7 +258,7 @@ fun FocusCompanionCard(
                     },
                     contentDescription = null,
                     tint = deskColors.primaryAccent,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = "杂念速记 · 草稿纸",
@@ -251,6 +278,7 @@ fun FocusCompanionCard(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.weight(1f))
                 Icon(
                     imageVector = Icons.Rounded.ExpandMore,
                     contentDescription = "展开灵感便签与草稿纸",
@@ -264,7 +292,6 @@ fun FocusCompanionCard(
 
     DeskSurface(
         modifier = modifier
-            .widthIn(max = 600.dp)
             .fillMaxWidth()
             .heightIn(min = 210.dp, max = if (compactLayout) 290.dp else 360.dp),
         shape = RoundedCornerShape(22.dp),

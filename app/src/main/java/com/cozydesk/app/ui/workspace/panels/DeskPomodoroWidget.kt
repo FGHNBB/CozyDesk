@@ -148,15 +148,9 @@ fun DeskPomodoroWidget(
         val showInlineTaskPill = maxWidth >= WindowLayoutPolicy.POMODORO_INLINE_TASK_MIN_WIDTH
         val isUltraNarrow = maxWidth < WindowLayoutPolicy.POMODORO_ULTRA_NARROW_MAX_WIDTH
 
-        val bannerWidthModifier = if (isWideBanner) {
-            Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth()
-        } else {
-            Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-        }
+        val bannerWidthModifier = Modifier
+            .widthIn(max = WindowLayoutPolicy.focusBannerMaxWidth(maxWidth))
+            .fillMaxWidth()
 
         DeskSurface(
             modifier = bannerWidthModifier,
