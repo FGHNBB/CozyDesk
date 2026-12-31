@@ -53,14 +53,6 @@ class AppContainer(context: Context) {
     @Volatile
     private var latestPreferencesSnapshot: UserPreferences = UserPreferences()
 
-    init {
-        containerScope.launch {
-            userPreferencesRepository.preferencesFlow.collect { prefs ->
-                latestPreferencesSnapshot = prefs
-            }
-        }
-    }
-
     val database: CozyDeskDatabase by lazy {
         CozyDeskDatabase.create(appContext)
     }
@@ -243,6 +235,11 @@ class AppContainer(context: Context) {
                     whiteNoiseMixerEngine.setLinkageGainMultiplier(multiplier)
             }
         ).also { controller ->
+            containerScope.launch {
+                userPreferencesRepository.preferencesFlow.collect { prefs ->
+                    latestPreferencesSnapshot = prefs
+                }
+            }
             controller.observe(
                 timerStateFlow = pomodoroEngine.state,
                 preferencesFlow = userPreferencesRepository.preferencesFlow

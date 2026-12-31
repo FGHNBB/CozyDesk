@@ -198,6 +198,23 @@ class ContractGuardrailsTest {
         assertEquals(142.dp, WindowLayoutPolicy.estimatedPomodoroBannerHeight(359.dp))
     }
 
+    @Test
+    fun appContainer_neverRunsInitBeforeLazyDelegates() {
+        val root = resolveRepoRoot()
+        val file = File(root, "app/src/main/java/com/cozydesk/app/core/di/AppContainer.kt")
+        val source = file.readText(Charsets.UTF_8)
+        assertFalse(
+            "AppContainer 的 init 块不得位于 by lazy 委托之前，否则 Dispatchers.Main.immediate 在 Application.onCreate 中同步访问未初始化的 lazy delegate 会直接 NPE 崩溃",
+            hasInitBeforeLazyDelegate(source)
+        )
+    }
+
+    private fun hasInitBeforeLazyDelegate(source: String): Boolean {
+        val initIdx = Regex("""\binit\s*\{""").find(source)?.range?.first ?: return false
+        val lastLazyIdx = Regex("""\bby\s+lazy\b""").findAll(source).lastOrNull()?.range?.first ?: return false
+        return initIdx < lastLazyIdx
+    }
+
     // === 历史真实错误负例证明（证明每一条守卫确实会拦截回退） ===
 
     @Test
@@ -224,5 +241,7 @@ class ContractGuardrailsTest {
         assertFalse(checkGradleLintVersion("android.useAndroidX=true\n"))
         assertTrue(findAiWorkflowDrift("默认入口为 WorkspaceDestination.FOCUS_SPACE\n./gradlew testDebugUnitTest assembleDebug").size == 2)
         assertTrue(findReadmeDefaultEntryDrift("应用默认启动仍保持「专注空间」零干扰体验"))
+        assertTrue(hasInitBeforeLazyDelegate("init { launch { repo.flow } }\nval repo by lazy { Repo() }"))
+        assertFalse(hasInitBeforeLazyDelegate("val repo by lazy { Repo() }\ninit { launch { repo.flow } }"))
     }
 }
