@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TaskDao {
 
-    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, createdAt DESC")
+    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, isPinned DESC, sortOrder ASC, createdAt DESC, id ASC")
     fun observeAllTasks(): Flow<List<TaskEntity>>
 
-    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, createdAt DESC")
+    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, isPinned DESC, sortOrder ASC, createdAt DESC, id ASC")
     suspend fun getAllTasksOnce(): List<TaskEntity>
 
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
@@ -29,6 +29,9 @@ interface TaskDao {
 
     @Update
     suspend fun updateTask(task: TaskEntity)
+
+    @Update
+    suspend fun updateTasks(tasks: List<TaskEntity>)
 
     @Delete
     suspend fun deleteTask(task: TaskEntity)
@@ -44,6 +47,17 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET isCompleted = :isCompleted, completedAt = :completedAt WHERE id = :taskId")
     suspend fun setTaskCompleted(taskId: Long, isCompleted: Boolean, completedAt: Long?)
+
+    @Query("UPDATE tasks SET isPinned = :isPinned WHERE id = :taskId")
+    suspend fun setTaskPinned(taskId: Long, isPinned: Boolean)
+
+    @Query("UPDATE tasks SET sortOrder = :sortOrder WHERE id = :taskId")
+    suspend fun setTaskSortOrder(taskId: Long, sortOrder: Int)
+
+    @Query(
+        "UPDATE tasks SET isCompleted = 0, completedPomodoros = 0, completedAt = NULL, lastResetEpochDay = :todayEpochDay WHERE id = :taskId"
+    )
+    suspend fun resetRecurringTask(taskId: Long, todayEpochDay: Long)
 
     @Query("UPDATE tasks SET completedPomodoros = completedPomodoros + 1 WHERE id = :taskId")
     suspend fun incrementCompletedPomodoros(taskId: Long)

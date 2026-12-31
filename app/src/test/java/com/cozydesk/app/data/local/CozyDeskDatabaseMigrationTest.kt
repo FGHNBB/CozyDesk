@@ -3,6 +3,7 @@ package com.cozydesk.app.data.local
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
+import com.cozydesk.app.data.local.entity.TaskEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,5 +115,54 @@ class CozyDeskDatabaseMigrationTest {
         assertFalse(createTableSql.contains("`tasks`"))
         assertFalse(createTableSql.contains("`focus_sessions`"))
         assertFalse(createTableSql.contains("`local_tracks`"))
+    }
+
+    @Test
+    fun migration3To4_addsRecurringAndOrderingColumnsToTasksMatchingEntitySchema() {
+        val migration = CozyDeskDatabase.MIGRATION_3_4
+        assertEquals(3, migration.startVersion)
+        assertEquals(4, migration.endVersion)
+
+        val executedSql = captureMigrationSql(migration)
+        assertEquals(5, executedSql.size)
+
+        val expectedAlterStatements = listOf(
+            "ALTER TABLE `tasks` ADD COLUMN `repeatRule` TEXT NOT NULL DEFAULT 'NONE'",
+            "ALTER TABLE `tasks` ADD COLUMN `repeatDaysMask` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `tasks` ADD COLUMN `lastResetEpochDay` INTEGER",
+            "ALTER TABLE `tasks` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `tasks` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0"
+        )
+        assertEquals(expectedAlterStatements, executedSql)
+
+        // 反射核对 TaskEntity 全部声明字段均存在于既有 8 列 + 新增 5 列中（避免字段漂移）
+        val taskEntityFieldNames = TaskEntity::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+            .map { it.name }
+            .toSet()
+
+        val expectedTaskColumns = setOf(
+            "id",
+            "title",
+            "subjectTag",
+            "estimatedPomodoros",
+            "completedPomodoros",
+            "isCompleted",
+            "createdAt",
+            "completedAt",
+            "repeatRule",
+            "repeatDaysMask",
+            "lastResetEpochDay",
+            "isPinned",
+            "sortOrder"
+        )
+        assertEquals(expectedTaskColumns, taskEntityFieldNames)
+
+        // 核对不包含任何破坏性语句
+        executedSql.forEach { sql ->
+            val upper = sql.uppercase()
+            assertFalse(upper.contains("DROP "))
+            assertFalse(upper.contains("DELETE "))
+        }
     }
 }

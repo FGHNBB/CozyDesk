@@ -19,6 +19,7 @@ import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
+import com.cozydesk.app.data.repository.LocalCalendarClock
 import com.cozydesk.app.data.repository.LocalLyricsReader
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.MusicImportResult
@@ -50,6 +51,7 @@ import com.cozydesk.app.domain.model.QrPollResult
 import com.cozydesk.app.domain.model.RecentCheckInRecord
 import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.StudyTask
+import com.cozydesk.app.domain.model.TaskRepeatRule
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
@@ -125,7 +127,8 @@ class WorkspaceViewModel(
     private val customWallpaperManager: CustomWallpaperManager? = null,
     private val pomodoroAudioLinkageController: PomodoroAudioLinkageController? = null,
     private val audioSleepTimerEngine: AudioSleepTimerEngine? = null,
-    private val localLyricsReader: LocalLyricsReader? = null
+    private val localLyricsReader: LocalLyricsReader? = null,
+    private val calendarClock: LocalCalendarClock = LocalCalendarClock()
 ) : ViewModel() {
 
     private val shellCoordinator = WorkspaceShellCoordinator(
@@ -186,9 +189,30 @@ class WorkspaceViewModel(
                 subjectTag: String?,
                 estimatedPomodoros: Int
             ): Long = taskRepository.addTask(title, subjectTag, estimatedPomodoros)
+            override suspend fun addRecurringTask(
+                title: String,
+                subjectTag: String?,
+                estimatedPomodoros: Int,
+                repeatRule: TaskRepeatRule,
+                repeatDaysMask: Int,
+                isPinned: Boolean
+            ): Long = taskRepository.addTask(
+                title = title,
+                subjectTag = subjectTag,
+                estimatedPomodoros = estimatedPomodoros,
+                repeatRule = repeatRule,
+                repeatDaysMask = repeatDaysMask,
+                isPinned = isPinned
+            )
             override suspend fun updateTask(task: StudyTask) = taskRepository.updateTask(task)
             override suspend fun toggleTaskCompleted(task: StudyTask) =
                 taskRepository.toggleTaskCompleted(task)
+            override suspend fun toggleTaskPinned(task: StudyTask) =
+                taskRepository.toggleTaskPinned(task)
+            override suspend fun updateTasksSortOrder(tasks: List<StudyTask>) =
+                taskRepository.updateTasksSortOrder(tasks)
+            override suspend fun resetDueRecurringTasks(todayEpochDay: Long): Int =
+                taskRepository.resetDueRecurringTasks(todayEpochDay = todayEpochDay)
             override suspend fun deleteTask(taskId: Long) = taskRepository.deleteTask(taskId)
             override suspend fun clearCompletedTasks() = taskRepository.clearCompletedTasks()
         },
@@ -208,7 +232,8 @@ class WorkspaceViewModel(
                 preferencesRepository.setEnableVibration(enabled)
         },
         onNotice = shellCoordinator::showNotice,
-        onOpenFocusSpace = shellCoordinator::openFocusSpace
+        onOpenFocusSpace = shellCoordinator::openFocusSpace,
+        calendarClock = calendarClock
     )
 
     private val musicCoordinator = MusicLibraryCoordinator(
@@ -458,7 +483,8 @@ class WorkspaceViewModel(
             isBackupBusy = backup.isBackupBusy,
             backupStatusMessage = backup.backupStatusMessage,
             bannerMessage = shell.bannerMessage,
-            sleepTimerState = sleepTimerState
+            sleepTimerState = sleepTimerState,
+            todayEpochDay = focusTask.todayEpochDay
         )
     }.stateIn(
         scope = viewModelScope,
@@ -469,7 +495,8 @@ class WorkspaceViewModel(
             todayStats = TodayFocusStats(),
             musicState = musicCoordinator.musicState.value,
             whiteNoiseState = whiteNoiseCoordinator.whiteNoiseState.value,
-            neteaseState = NeteaseUiState()
+            neteaseState = NeteaseUiState(),
+            todayEpochDay = focusTaskCoordinator.initialSlice.todayEpochDay
         )
     )
 
@@ -714,7 +741,8 @@ class WorkspaceViewModel(
                     customWallpaperManager = container.customWallpaperManager,
                     pomodoroAudioLinkageController = container.pomodoroAudioLinkageController,
                     audioSleepTimerEngine = container.audioSleepTimerEngine,
-                    localLyricsReader = container.localLyricsReader
+                    localLyricsReader = container.localLyricsReader,
+                    calendarClock = container.localCalendarClock
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

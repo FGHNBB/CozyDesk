@@ -1,10 +1,17 @@
 package com.cozydesk.app.ui.workspace.coordinator
 
+import com.cozydesk.app.data.repository.LocalCalendarClock
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
+import com.cozydesk.app.domain.model.TaskRecurrencePolicy
+import com.cozydesk.app.domain.model.TaskRepeatRule
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
+import kotlinx.coroutines.CompletableDeferred
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -90,6 +97,29 @@ class FocusTaskCoordinatorTest {
             return id
         }
 
+        override suspend fun addRecurringTask(
+            title: String,
+            subjectTag: String?,
+            estimatedPomodoros: Int,
+            repeatRule: TaskRepeatRule,
+            repeatDaysMask: Int,
+            isPinned: Boolean
+        ): Long {
+            val id = nextId++
+            tasks.update {
+                it + StudyTask(
+                    id = id,
+                    title = title,
+                    subjectTag = subjectTag,
+                    estimatedPomodoros = estimatedPomodoros,
+                    repeatRule = repeatRule,
+                    repeatDaysMask = repeatDaysMask,
+                    isPinned = isPinned
+                )
+            }
+            return id
+        }
+
         override suspend fun updateTask(task: StudyTask) {
             tasks.update { list -> list.map { if (it.id == task.id) task else it } }
         }
@@ -98,6 +128,42 @@ class FocusTaskCoordinatorTest {
             tasks.update { list ->
                 list.map { if (it.id == task.id) it.copy(isCompleted = !it.isCompleted) else it }
             }
+        }
+
+        override suspend fun toggleTaskPinned(task: StudyTask) {
+            tasks.update { list ->
+                list.map { if (it.id == task.id) it.copy(isPinned = !it.isPinned) else it }
+            }
+        }
+
+        override suspend fun updateTasksSortOrder(tasks: List<StudyTask>) {
+            val updatedById = tasks.associateBy { it.id }
+            this.tasks.update { list ->
+                list.map { updatedById[it.id] ?: it }
+            }
+        }
+
+        var resetCalls = mutableListOf<Long>()
+
+        override suspend fun resetDueRecurringTasks(todayEpochDay: Long): Int {
+            resetCalls.add(todayEpochDay)
+            var count = 0
+            tasks.update { list ->
+                list.map { task ->
+                    if (TaskRecurrencePolicy.shouldResetOn(task, todayEpochDay, zoneId = ZoneId.of("UTC"))) {
+                        count++
+                        task.copy(
+                            isCompleted = false,
+                            completedPomodoros = 0,
+                            completedAt = null,
+                            lastResetEpochDay = todayEpochDay
+                        )
+                    } else {
+                        task
+                    }
+                }
+            }
+            return count
         }
 
         override suspend fun deleteTask(taskId: Long) {
@@ -332,6 +398,148 @@ class FocusTaskCoordinatorTest {
             assertEquals(1, pomodoro.skipCount)
             assertEquals(1, pomodoro.finishStopwatchCount)
             assertEquals(listOf(45 to true), pomodoro.quickDurationCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun recurringRollover_runsOnStartupAndMidnightWithoutTouchingFocusStats() {
+        val scope = newScope()
+        try {
+            val zone = ZoneId.of("UTC")
+            val monday = LocalDate.of(2026, 1, 5)
+            val tuesday = monday.plusDays(1)
+            val wednesday = monday.plusDays(2)
+
+            var nowMs = tuesday.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
+            val tickGate = CompletableDeferred<Unit>()
+            var tickCount = 0
+            val fakeClock = LocalCalendarClock(
+                clockMillisProvider = { nowMs },
+                zoneIdProvider = { zone },
+                delayFn = {
+                    if (tickCount++ == 0) {
+                        tickGate.await()
+                    } else {
+                        CompletableDeferred<Unit>().await()
+                    }
+                }
+            )
+
+            val dailyCompletedMonday = StudyTask(
+                id = 1L,
+                title = "每日精读",
+                repeatRule = TaskRepeatRule.DAILY,
+                isCompleted = true,
+                completedPomodoros = 2,
+                completedAt = monday.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(),
+                lastResetEpochDay = monday.toEpochDay()
+            )
+            val dailyCompletedTuesday = StudyTask(
+                id = 2L,
+                title = "今日已完成单词",
+                repeatRule = TaskRepeatRule.DAILY,
+                isCompleted = true,
+                completedPomodoros = 1,
+                completedAt = tuesday.atTime(18, 0).atZone(zone).toInstant().toEpochMilli(),
+                lastResetEpochDay = tuesday.toEpochDay()
+            )
+            val focusStatsBefore = TodayFocusStats(completedPomodoros = 5, totalFocusSeconds = 7500)
+            val store = FakeTaskStorePort(
+                initialTasks = listOf(dailyCompletedMonday, dailyCompletedTuesday),
+                initialStats = focusStatsBefore
+            )
+            val notices = mutableListOf<String>()
+
+            val coordinator = FocusTaskCoordinator(
+                scope = scope,
+                pomodoroPort = FakePomodoroPort(),
+                taskStorePort = store,
+                preferencesPort = FakeFocusPreferencesPort(),
+                onNotice = { notices.add(it) },
+                onOpenFocusSpace = {},
+                calendarClock = fakeClock
+            )
+
+            // Startup on Tuesday: Monday-completed resets, Tuesday-completed stays intact (same-day safety)
+            val afterStartup = store.tasks.value.associateBy { it.id }
+            assertEquals(false, afterStartup.getValue(1L).isCompleted)
+            assertEquals(0, afterStartup.getValue(1L).completedPomodoros)
+            assertEquals(tuesday.toEpochDay(), afterStartup.getValue(1L).lastResetEpochDay)
+            assertEquals(true, afterStartup.getValue(2L).isCompleted)
+            assertEquals(1, afterStartup.getValue(2L).completedPomodoros)
+            // Focus stats MUST never be reduced or deleted
+            assertEquals(focusStatsBefore, store.stats.value)
+
+            // Advance past midnight to Wednesday
+            nowMs = wednesday.atTime(0, 1).atZone(zone).toInstant().toEpochMilli()
+            tickGate.complete(Unit)
+
+            val afterMidnight = store.tasks.value.associateBy { it.id }
+            assertEquals(false, afterMidnight.getValue(2L).isCompleted)
+            assertEquals(0, afterMidnight.getValue(2L).completedPomodoros)
+            assertNull(afterMidnight.getValue(2L).completedAt)
+            assertEquals(wednesday.toEpochDay(), afterMidnight.getValue(2L).lastResetEpochDay)
+            assertEquals(focusStatsBefore, store.stats.value)
+
+            coordinator.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pinAndMoveUpDown_persistSortOrderAndRespectPinnedBoundary() = runBlocking {
+        val scope = newScope()
+        try {
+            val t1 = StudyTask(id = 1L, title = "任务A", isPinned = false, sortOrder = 0, createdAt = 200)
+            val t2 = StudyTask(id = 2L, title = "任务B", isPinned = false, sortOrder = 0, createdAt = 100)
+            val store = FakeTaskStorePort(initialTasks = listOf(t1, t2))
+            val coordinator = FocusTaskCoordinator(
+                scope = scope,
+                pomodoroPort = FakePomodoroPort(),
+                taskStorePort = store,
+                preferencesPort = FakeFocusPreferencesPort(),
+                onNotice = {},
+                onOpenFocusSpace = {}
+            )
+            val actions = coordinator.createTaskActions()
+
+            // Add custom recurring task pinned
+            actions.onAddRecurringTask(
+                "每周三复盘",
+                "复盘",
+                2,
+                TaskRepeatRule.CUSTOM_WEEKDAYS,
+                TaskRecurrencePolicy.dayBit(DayOfWeek.WEDNESDAY),
+                true
+            )
+            val added = store.tasks.value.first { it.title == "每周三复盘" }
+            assertTrue(added.isPinned)
+            assertEquals(TaskRepeatRule.CUSTOM_WEEKDAYS, added.repeatRule)
+            assertEquals(TaskRecurrencePolicy.dayBit(DayOfWeek.WEDNESDAY), added.repeatDaysMask)
+
+            // Toggle pin on t2 -> moves to pinned group
+            actions.onToggleTaskPinned(t2)
+            assertTrue(store.tasks.value.first { it.id == 2L }.isPinned)
+
+            // Move unpinned task cannot jump above pinned group
+            val visible = TaskRecurrencePolicy.sortTasks(store.tasks.value)
+            val unpinnedTask = visible.first { it.id == 1L }
+            val pinnedCountBefore = visible.count { it.isPinned }
+            assertEquals(2, pinnedCountBefore)
+            actions.onMoveTaskUp(unpinnedTask, visible)
+            assertEquals(false, store.tasks.value.first { it.id == 1L }.isPinned)
+
+            // Move pinned task down swaps cleanly inside pinned group
+            val firstPinned = visible.first { it.isPinned }
+            actions.onMoveTaskDown(firstPinned, visible)
+            val reSorted = TaskRecurrencePolicy.sortTasks(store.tasks.value)
+            assertEquals(visible[1].id, reSorted[0].id)
+            assertEquals(visible[0].id, reSorted[1].id)
+
+            coordinator.cancel()
         } finally {
             scope.cancel()
         }

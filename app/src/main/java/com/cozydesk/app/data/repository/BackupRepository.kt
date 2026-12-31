@@ -22,6 +22,8 @@ import com.cozydesk.app.domain.model.LyricFontWeight
 import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
+import com.cozydesk.app.domain.model.TaskRecurrencePolicy
+import com.cozydesk.app.domain.model.TaskRepeatRule
 import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
@@ -245,7 +247,12 @@ class BackupRepository(
                     completedPomodoros = task.completedPomodoros,
                     isCompleted = task.isCompleted,
                     createdAt = task.createdAt,
-                    completedAt = task.completedAt
+                    completedAt = task.completedAt,
+                    repeatRule = TaskRepeatRule.fromName(task.repeatRule).name,
+                    repeatDaysMask = TaskRecurrencePolicy.sanitizeMask(task.repeatDaysMask),
+                    lastResetEpochDay = task.lastResetEpochDay,
+                    isPinned = task.isPinned,
+                    sortOrder = task.sortOrder
                 )
             },
             focusSessions = sessions.map { session ->
@@ -428,7 +435,12 @@ class BackupRepository(
         completedPomodoros = completedPomodoros.coerceAtLeast(0),
         isCompleted = isCompleted,
         createdAt = createdAt,
-        completedAt = completedAt
+        completedAt = completedAt,
+        repeatRule = TaskRepeatRule.fromName(repeatRule).name,
+        repeatDaysMask = TaskRecurrencePolicy.sanitizeMask(repeatDaysMask),
+        lastResetEpochDay = lastResetEpochDay,
+        isPinned = isPinned,
+        sortOrder = sortOrder
     )
 
     private fun normalizeSessionMode(rawMode: String): String =

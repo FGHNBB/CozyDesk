@@ -235,9 +235,14 @@ fun WorkspaceScreen(
                                         completedTasks = uiState.completedTasks,
                                         activeFocusTask = uiState.activeFocusTask,
                                         todayStats = uiState.todayStats,
+                                        todayEpochDay = uiState.todayEpochDay,
                                         onAddTask = actions.tasks.onAddTask,
+                                        onAddRecurringTask = actions.tasks.onAddRecurringTask,
                                         onUpdateTask = actions.tasks.onUpdateTask,
                                         onToggleTaskCompleted = actions.tasks.onToggleTaskCompleted,
+                                        onToggleTaskPinned = actions.tasks.onToggleTaskPinned,
+                                        onMoveTaskUp = actions.tasks.onMoveTaskUp,
+                                        onMoveTaskDown = actions.tasks.onMoveTaskDown,
                                         onDeleteTask = actions.tasks.onDeleteTask,
                                         onClearCompletedTasks = actions.tasks.onClearCompletedTasks,
                                         onSelectActiveTask = actions.tasks.onSelectActiveTask,
@@ -371,7 +376,9 @@ fun WorkspaceScreen(
             QuickPlannerOverlay(
                 activeTasks = uiState.activeTasks,
                 activeFocusTaskId = uiState.preferences.activeFocusTaskId,
+                todayEpochDay = uiState.todayEpochDay,
                 onAddTask = actions.tasks.onAddTask,
+                onAddRecurringTask = actions.tasks.onAddRecurringTask,
                 onToggleTaskCompleted = actions.tasks.onToggleTaskCompleted,
                 onFocusTaskAndOpenSpace = { taskId ->
                     actions.shell.onToggleQuickPlanner()

@@ -1,9 +1,12 @@
 package com.cozydesk.app.ui.workspace.coordinator
 
 import androidx.compose.runtime.Immutable
+import com.cozydesk.app.data.repository.LocalCalendarClock
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
+import com.cozydesk.app.domain.model.TaskRecurrencePolicy
+import com.cozydesk.app.domain.model.TaskRepeatRule
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +38,7 @@ data class PomodoroActions(
 )
 
 /**
- * 待办任务 CRUD 与当前专注任务联动的窄动作接口。
+ * 待办任务 CRUD、重复规则、置顶排序与当前专注任务联动的窄动作接口。
  */
 @Immutable
 data class TaskActions(
@@ -45,7 +48,18 @@ data class TaskActions(
     val onDeleteTask: (Long) -> Unit,
     val onClearCompletedTasks: () -> Unit,
     val onSelectActiveTask: (Long?) -> Unit,
-    val onFocusTaskAndOpenSpace: (Long) -> Unit
+    val onFocusTaskAndOpenSpace: (Long) -> Unit,
+    val onAddRecurringTask: (
+        title: String,
+        subjectTag: String?,
+        estimatedPomodoros: Int,
+        repeatRule: TaskRepeatRule,
+        repeatDaysMask: Int,
+        isPinned: Boolean
+    ) -> Unit = { title, tag, est, _, _, _ -> onAddTask(title, tag, est) },
+    val onToggleTaskPinned: (StudyTask) -> Unit = {},
+    val onMoveTaskUp: (task: StudyTask, group: List<StudyTask>) -> Unit = { _, _ -> },
+    val onMoveTaskDown: (task: StudyTask, group: List<StudyTask>) -> Unit = { _, _ -> }
 )
 
 /**
@@ -54,7 +68,8 @@ data class TaskActions(
 data class FocusTaskSlice(
     val tasks: List<StudyTask> = emptyList(),
     val todayStats: TodayFocusStats = TodayFocusStats(),
-    val pomodoro: PomodoroTimerState = PomodoroTimerState()
+    val pomodoro: PomodoroTimerState = PomodoroTimerState(),
+    val todayEpochDay: Long = 0L
 )
 
 /**
@@ -79,8 +94,19 @@ interface TaskStorePort {
     fun observeAllTasks(): Flow<List<StudyTask>>
     fun observeTodayStats(): Flow<TodayFocusStats>
     suspend fun addTask(title: String, subjectTag: String?, estimatedPomodoros: Int): Long
+    suspend fun addRecurringTask(
+        title: String,
+        subjectTag: String?,
+        estimatedPomodoros: Int,
+        repeatRule: TaskRepeatRule,
+        repeatDaysMask: Int,
+        isPinned: Boolean
+    ): Long = addTask(title, subjectTag, estimatedPomodoros)
     suspend fun updateTask(task: StudyTask)
     suspend fun toggleTaskCompleted(task: StudyTask)
+    suspend fun toggleTaskPinned(task: StudyTask) {}
+    suspend fun updateTasksSortOrder(tasks: List<StudyTask>) {}
+    suspend fun resetDueRecurringTasks(todayEpochDay: Long): Int = 0
     suspend fun deleteTask(taskId: Long)
     suspend fun clearCompletedTasks()
 }
@@ -101,8 +127,9 @@ interface FocusPreferencesPort {
 /**
  * 番茄专注与待办任务深模块协调器：
  * - 维护当前专注任务在任务列表、偏好持久化与计时引擎（含通知栏）三端同步；
+ * - 监听 `LocalCalendarClock.observeEpochDay()` 在启动与跨零点时自动刷新到期重复待办；
  * - 转发计时器完成与正计时入账轻提示；
- * - 封装待办 CRUD、已完成清理与专注时长/提醒参数钳位。
+ * - 封装待办 CRUD、置顶、同组上移/下移排序、已完成清理与专注时长/提醒参数钳位。
  */
 class FocusTaskCoordinator(
     private val scope: CoroutineScope,
@@ -110,30 +137,37 @@ class FocusTaskCoordinator(
     private val taskStorePort: TaskStorePort,
     private val preferencesPort: FocusPreferencesPort,
     private val onNotice: (String) -> Unit,
-    private val onOpenFocusSpace: () -> Unit
+    private val onOpenFocusSpace: () -> Unit,
+    private val calendarClock: LocalCalendarClock = LocalCalendarClock()
 ) {
 
     val initialSlice: FocusTaskSlice
         get() = FocusTaskSlice(
             tasks = emptyList(),
             todayStats = TodayFocusStats(),
-            pomodoro = pomodoroPort.state.value
+            pomodoro = pomodoroPort.state.value,
+            todayEpochDay = calendarClock.currentEpochDay()
         )
+
+    private val epochDayFlow: Flow<Long> = calendarClock.observeEpochDay().distinctUntilChanged()
 
     val slice: Flow<FocusTaskSlice> = combine(
         taskStorePort.observeAllTasks(),
         taskStorePort.observeTodayStats(),
-        pomodoroPort.state
-    ) { tasks, stats, timerState ->
+        pomodoroPort.state,
+        epochDayFlow
+    ) { tasks, stats, timerState, todayEpochDay ->
         FocusTaskSlice(
-            tasks = tasks,
+            tasks = TaskRecurrencePolicy.sortTasks(tasks),
             todayStats = stats,
-            pomodoro = timerState
+            pomodoro = timerState,
+            todayEpochDay = todayEpochDay
         )
     }
 
     private val activeTaskSyncJob: Job
     private val pomodoroEventsJob: Job
+    private val recurringRolloverJob: Job
 
     init {
         activeTaskSyncJob = scope.launch {
@@ -156,6 +190,15 @@ class FocusTaskCoordinator(
         pomodoroEventsJob = scope.launch {
             pomodoroPort.events.collect { message ->
                 onNotice(message)
+            }
+        }
+
+        recurringRolloverJob = scope.launch {
+            epochDayFlow.collect { todayEpochDay ->
+                val resetCount = taskStorePort.resetDueRecurringTasks(todayEpochDay)
+                if (resetCount > 0) {
+                    onNotice("已刷新 $resetCount 项今日重复待办")
+                }
             }
         }
     }
@@ -183,7 +226,11 @@ class FocusTaskCoordinator(
         onDeleteTask = ::deleteTask,
         onClearCompletedTasks = ::clearCompletedTasks,
         onSelectActiveTask = ::setActiveFocusTask,
-        onFocusTaskAndOpenSpace = ::focusTaskAndOpenSpace
+        onFocusTaskAndOpenSpace = ::focusTaskAndOpenSpace,
+        onAddRecurringTask = ::addRecurringTask,
+        onToggleTaskPinned = ::toggleTaskPinned,
+        onMoveTaskUp = ::moveTaskUp,
+        onMoveTaskDown = ::moveTaskDown
     )
 
     // === 番茄钟与正计时控制 ===
@@ -247,7 +294,7 @@ class FocusTaskCoordinator(
         }
     }
 
-    // === 待办计划 CRUD 与专注联动 ===
+    // === 待办计划 CRUD、重复规则、置顶排序与专注联动 ===
 
     fun addTask(title: String, subjectTag: String?, estimatedPomodoros: Int) {
         val cleanedTitle = title.trim()
@@ -259,11 +306,50 @@ class FocusTaskCoordinator(
         }
     }
 
+    fun addRecurringTask(
+        title: String,
+        subjectTag: String?,
+        estimatedPomodoros: Int,
+        repeatRule: TaskRepeatRule,
+        repeatDaysMask: Int,
+        isPinned: Boolean
+    ) {
+        val cleanedTitle = title.trim()
+        if (cleanedTitle.isEmpty()) return
+        val cleanedTag = subjectTag?.trim()?.takeIf { it.isNotEmpty() }
+        val clampedEstimate = estimatedPomodoros.coerceIn(MIN_ESTIMATED_POMODOROS, MAX_ESTIMATED_POMODOROS)
+        val normalizedMask = TaskRecurrencePolicy.normalizeMaskForRule(
+            rule = repeatRule,
+            mask = repeatDaysMask,
+            anchorDayOfWeek = calendarClock.currentDate().dayOfWeek
+        )
+        scope.launch {
+            taskStorePort.addRecurringTask(
+                title = cleanedTitle,
+                subjectTag = cleanedTag,
+                estimatedPomodoros = clampedEstimate,
+                repeatRule = repeatRule,
+                repeatDaysMask = normalizedMask,
+                isPinned = isPinned
+            )
+        }
+    }
+
     fun updateTask(task: StudyTask) {
         val cleanedTitle = task.title.trim()
         if (cleanedTitle.isEmpty()) return
+        val normalizedMask = TaskRecurrencePolicy.normalizeMaskForRule(
+            rule = task.repeatRule,
+            mask = task.repeatDaysMask,
+            anchorDayOfWeek = calendarClock.currentDate().dayOfWeek
+        )
         scope.launch {
-            taskStorePort.updateTask(task.copy(title = cleanedTitle))
+            taskStorePort.updateTask(
+                task.copy(
+                    title = cleanedTitle,
+                    repeatDaysMask = normalizedMask
+                )
+            )
         }
     }
 
@@ -275,6 +361,32 @@ class FocusTaskCoordinator(
                 preferencesPort.setActiveFocusTaskId(null)
                 pomodoroPort.setActiveTask(null, null)
             }
+        }
+    }
+
+    fun toggleTaskPinned(task: StudyTask) {
+        scope.launch {
+            taskStorePort.toggleTaskPinned(task)
+        }
+    }
+
+    fun moveTaskUp(task: StudyTask, group: List<StudyTask>) {
+        moveTask(task = task, group = group, delta = -1)
+    }
+
+    fun moveTaskDown(task: StudyTask, group: List<StudyTask>) {
+        moveTask(task = task, group = group, delta = +1)
+    }
+
+    private fun moveTask(task: StudyTask, group: List<StudyTask>, delta: Int) {
+        val updated = TaskRecurrencePolicy.computeReorderedGroup(
+            visibleList = group,
+            taskId = task.id,
+            delta = delta
+        )
+        if (updated.isEmpty()) return
+        scope.launch {
+            taskStorePort.updateTasksSortOrder(updated)
         }
     }
 
@@ -312,6 +424,7 @@ class FocusTaskCoordinator(
     fun cancel() {
         activeTaskSyncJob.cancel()
         pomodoroEventsJob.cancel()
+        recurringRolloverJob.cancel()
     }
 
     companion object {

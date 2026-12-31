@@ -43,7 +43,8 @@ data class WorkspaceUiState(
     val isBackupBusy: Boolean = false,
     val backupStatusMessage: String? = null,
     val bannerMessage: String? = null,
-    val sleepTimerState: SleepTimerState = SleepTimerState()
+    val sleepTimerState: SleepTimerState = SleepTimerState(),
+    val todayEpochDay: Long = 0L
 ) {
     val themeMode: ThemeMode
         get() = preferences.themeMode

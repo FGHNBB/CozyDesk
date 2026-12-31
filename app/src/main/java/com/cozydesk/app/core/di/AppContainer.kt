@@ -67,7 +67,10 @@ class AppContainer(context: Context) {
     }
 
     val taskRepository: TaskRepository by lazy {
-        TaskRepository(database.taskDao())
+        TaskRepository(
+            taskDao = database.taskDao(),
+            calendarClock = localCalendarClock
+        )
     }
 
     val localCalendarClock: LocalCalendarClock by lazy {

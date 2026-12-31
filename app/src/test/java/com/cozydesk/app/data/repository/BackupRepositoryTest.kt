@@ -15,6 +15,8 @@ import com.cozydesk.app.domain.model.LyricFontWeight
 import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
+import com.cozydesk.app.domain.model.TaskRecurrencePolicy
+import com.cozydesk.app.domain.model.TaskRepeatRule
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
@@ -44,7 +46,12 @@ class BackupRepositoryTest {
                     completedPomodoros = 2,
                     isCompleted = false,
                     createdAt = 1_759_900_000_000L,
-                    completedAt = null
+                    completedAt = null,
+                    repeatRule = TaskRepeatRule.CUSTOM_WEEKDAYS.name,
+                    repeatDaysMask = TaskRecurrencePolicy.WEEKDAYS_MASK,
+                    lastResetEpochDay = 20_499L,
+                    isPinned = true,
+                    sortOrder = 2
                 ),
                 BackupTask(
                     id = 12L,
@@ -480,5 +487,36 @@ class BackupRepositoryTest {
         assertEquals("restore cancelled", caught?.message)
         assertEquals(2, store.appliedPrefs.size)
         assertEquals(25, store.currentPrefs.focusMinutes)
+    }
+
+    @Test
+    fun decodeLegacyV1BackupTask_populatesSafeRecurringAndOrderingDefaults() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1760000000000,
+              "appVersionName": "1.0.0",
+              "tasks": [
+                {
+                  "id": 7,
+                  "title": "旧版任务",
+                  "subjectTag": "英语",
+                  "estimatedPomodoros": 2,
+                  "completedPomodoros": 1,
+                  "isCompleted": false,
+                  "createdAt": 1759990000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = BackupCodec.decodeAndValidatePayload(legacyJson).getOrThrow()
+        val task = decoded.tasks.single()
+        assertEquals("旧版任务", task.title)
+        assertEquals(TaskRepeatRule.NONE.name, task.repeatRule)
+        assertEquals(0, task.repeatDaysMask)
+        assertNull(task.lastResetEpochDay)
+        assertFalse(task.isPinned)
+        assertEquals(0, task.sortOrder)
     }
 }

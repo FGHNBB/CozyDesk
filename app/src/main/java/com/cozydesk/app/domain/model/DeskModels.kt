@@ -197,6 +197,25 @@ data class PomodoroTimerState(
 }
 
 /**
+ * 任务重复规则（PRD #6）。
+ */
+enum class TaskRepeatRule(
+    val label: String,
+    val description: String
+) {
+    NONE("不重复", "仅单次完成"),
+    DAILY("每天", "每天自动重置"),
+    WEEKDAYS("工作日", "周一至周五重复"),
+    WEEKLY("每周", "每周固定一天"),
+    CUSTOM_WEEKDAYS("自定义", "自选星期几重复");
+
+    companion object {
+        fun fromName(raw: String?): TaskRepeatRule =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NONE
+    }
+}
+
+/**
  * 学习任务领域模型（对应 Room `tasks` 表）。
  */
 data class StudyTask(
@@ -207,8 +226,16 @@ data class StudyTask(
     val completedPomodoros: Int = 0,
     val isCompleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val completedAt: Long? = null
-)
+    val completedAt: Long? = null,
+    val repeatRule: TaskRepeatRule = TaskRepeatRule.NONE,
+    val repeatDaysMask: Int = 0,
+    val lastResetEpochDay: Long? = null,
+    val isPinned: Boolean = false,
+    val sortOrder: Int = 0
+) {
+    val isRecurring: Boolean
+        get() = repeatRule != TaskRepeatRule.NONE
+}
 
 /**
  * 今日响应式专注统计（按本地自然日 00:00 起始汇总）。

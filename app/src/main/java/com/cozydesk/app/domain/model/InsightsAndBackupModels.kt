@@ -114,7 +114,13 @@ data class BackupTask(
     val completedPomodoros: Int = 0,
     val isCompleted: Boolean = false,
     val createdAt: Long = 0L,
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    // PRD #6: 重复待办与排序字段（均带安全默认值，100% 兼容旧版 v1 备份 JSON）
+    val repeatRule: String = TaskRepeatRule.NONE.name,
+    val repeatDaysMask: Int = 0,
+    val lastResetEpochDay: Long? = null,
+    val isPinned: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 /**
