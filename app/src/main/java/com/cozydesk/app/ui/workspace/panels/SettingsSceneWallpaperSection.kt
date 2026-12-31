@@ -359,6 +359,17 @@ internal fun ReadOnlyAssetStatusCard(
                 audioStatuses.forEach { item ->
                     AssetStatusRow(item = item)
                 }
+
+                HorizontalDivider(
+                    color = deskColors.cardBorder.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                Text(
+                    text = "素材致谢：内置壁纸源自 Unsplash License，提示音与白噪音源自 Freesound CC0 1.0，完整署名见仓库 ATTRIBUTION.md。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = deskColors.textSecondary
+                )
             }
         }
     }

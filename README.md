@@ -249,4 +249,13 @@ app/src/main/java/com/cozydesk/app/
 
 ## 许可证
 
-本项目采用 **MIT + No Capture License (MITNC-1.1)**（`LicenseRef-MITNC-1.1`），详见根目录 [`LICENSE`](LICENSE)。
+本项目代码采用 **MIT + No Capture License (MITNC-1.1)**（`LicenseRef-MITNC-1.1`），详见根目录 [`LICENSE`](LICENSE)。
+
+### 内置素材版权与署名
+
+仓库内置的 4 张 2560×1600 场景壁纸与 8 段 48 kHz 立体声 Ogg Vorbis 音频素材均来自免版权、无水印许可源，完整标题、作者与原链接清单见根目录 [`ATTRIBUTION.md`](ATTRIBUTION.md)：
+
+| 类别 | 数量 | 目录 | 授权协议 |
+| :--- | :--- | :--- | :--- |
+| 场景壁纸（`bg_room_*.webp`） | 4 张 | `app/src/main/res/drawable-nodpi/` | [Unsplash License](https://unsplash.com/license) |
+| 提示音与 6 路白噪音（`sfx_timer_*.ogg` / `noise_*.ogg`） | 8 段 | `app/src/main/res/raw/` | [CC0 1.0 Public Domain](https://creativecommons.org/publicdomain/zero/1.0/)（Freesound.org） |
