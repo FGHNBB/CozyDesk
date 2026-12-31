@@ -13,7 +13,7 @@ gradlew.bat[FV5T]: F:Windows 启动脚本：查找 java.exe 并执行 Gradle Wra
 settings.gradle.kts[FV6T]: F:Gradle 设置：插件与依赖仓库策略、根项目名与子模块 | R:code:build.gradle.kts, code:app/build.gradle.kts | A:pluginManagement 限定 google 组正则并加 mavenCentral/gradlePluginPortal；dependencyResolutionManagement 用 FAIL_ON_PROJECT_REPOS；rootProject.name=CozyDesk，include(":app") | S:FAIL_ON_PROJECT_REPOS 禁止子模块自建仓库；google 仓库按组正则过滤，新增非 androidx/com.google 的 Google 依赖会解析失败
 
 ===/<repository>/app/===
-build.gradle.kts[FV7S]: F:app 模块 Android 构建配置：SDK 版本、签名、R8 与依赖声明 | R:- | A:applicationId com.cozydesk.app；compileSdk/targetSdk 35；minSdk 29；versionCode 7；versionName 1.1.0；release 开启 minify 与 shrinkResources；签名优先环境变量回退 keystore.properties | S:签名配置优先 KEYSTORE_FILE/SIGNING_* 环境变量再 keystore.properties；两者皆缺时 release 产出 unsigned APK 而非报错
+build.gradle.kts[FV7S]: F:app 模块 Android 构建配置：SDK 版本、签名、release/dev R8 变体与依赖声明 | R:- | A:applicationId com.cozydesk.app；compileSdk/targetSdk 35；minSdk 29；versionCode 7；versionName 1.1.0；release 开启 R8 与资源压缩；dev 继承 release 并加 .dev 包名后缀、-dev 版本后缀与 debug 签名 | S:签名配置优先 KEYSTORE_FILE/SIGNING_* 环境变量再 keystore.properties；两者皆缺时 release 产出 unsigned APK 而非报错；dev 覆写 app_name 为 CozyDesk Dev 供平板与正式版并存
 proguard-rules.pro[FV6S]: F:Release R8/ProGuard 保留规则 | R:- | A:保留 Kotlinx Serialization 序列化器、Room 实体/DAO（含 DailyCheckIn/QuickNote/CountdownEvent）、OkHttp、Media3、Coil、ZXing、三个前台服务及 Backup/Insights DTO | S:序列化与 Room 反射按类名查找，删改对应 -keep 仅会在 release 包暴露崩溃
 
 ===/<repository>/app/src/main/===

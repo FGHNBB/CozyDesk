@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-28T11:43:22Z",
-  "updated_at": "2026-12-31T10:25:02Z",
+  "updated_at": "2026-12-31T12:46:46Z",
   "files": {
     ".agents/plugins/aoci/mcp_config.json": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "362e90c4a1edf8d1931b2b90315410ee190080be9de89bc4a06d962b40edb2f3",
-      "size": 101181,
-      "normalized_sha256": "362e90c4a1edf8d1931b2b90315410ee190080be9de89bc4a06d962b40edb2f3"
+      "sha256": "9e300755560294f7b7d9d4e30cab354b6cde7ff0944c373544684a5ef4b2331f",
+      "size": 101287,
+      "normalized_sha256": "9e300755560294f7b7d9d4e30cab354b6cde7ff0944c373544684a5ef4b2331f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -107,9 +107,9 @@
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "1806c7749f3c75ff7133d9b6bbb548cb848187015024a8f93d4cff116d8de652",
-      "size": 4681,
-      "normalized_sha256": "1806c7749f3c75ff7133d9b6bbb548cb848187015024a8f93d4cff116d8de652"
+      "sha256": "ab785f00c730cfc2375bd0dd984fed5e12106d3d9480711c8d3a470f723ea4bc",
+      "size": 5010,
+      "normalized_sha256": "ab785f00c730cfc2375bd0dd984fed5e12106d3d9480711c8d3a470f723ea4bc"
     },
     "app/proguard-rules.pro": {
       "role": "index",
