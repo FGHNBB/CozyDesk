@@ -686,25 +686,34 @@ private fun ScratchpadTabContent(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 工具栏：页码导航 + 加页/删页/撤销 + 3 暖色墨水 + 2 笔触粗细
+        // 工具栏：左侧页码导航 + 加页/删页/撤销，右侧 3 暖色墨水 + 2 笔触粗细，统一 32dp 高度并垂直居中对齐
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 翻页
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = deskColors.trackInactive.copy(alpha = 0.55f)
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // 翻页
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(deskColors.trackInactive.copy(alpha = 0.55f))
+                        .padding(horizontal = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { actions.onSelectPage(doc.currentPageIndex - 1) },
-                        enabled = doc.currentPageIndex > 0,
-                        modifier = Modifier.size(26.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = doc.currentPageIndex > 0) {
+                                actions.onSelectPage(doc.currentPageIndex - 1)
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronLeft,
@@ -719,10 +728,14 @@ private fun ScratchpadTabContent(
                         color = deskColors.textPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
-                    IconButton(
-                        onClick = { actions.onSelectPage(doc.currentPageIndex + 1) },
-                        enabled = doc.currentPageIndex < doc.pages.lastIndex,
-                        modifier = Modifier.size(26.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = doc.currentPageIndex < doc.pages.lastIndex) {
+                                actions.onSelectPage(doc.currentPageIndex + 1)
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
@@ -732,77 +745,93 @@ private fun ScratchpadTabContent(
                         )
                     }
                 }
+
+                ScratchpadToolButton(
+                    label = "加页",
+                    icon = Icons.Rounded.Add,
+                    enabled = true,
+                    onClick = actions.onAddPage
+                )
+                ScratchpadToolButton(
+                    label = "删页",
+                    icon = Icons.Rounded.DeleteOutline,
+                    enabled = doc.pages.size > 1 || currentPage.strokes.isNotEmpty(),
+                    onClick = actions.onDeleteCurrentPage
+                )
+                ScratchpadToolButton(
+                    label = "撤销",
+                    icon = Icons.AutoMirrored.Rounded.Undo,
+                    enabled = currentPage.strokes.isNotEmpty(),
+                    onClick = actions.onUndoStroke
+                )
             }
 
-            ScratchpadToolButton(
-                label = "加页",
-                icon = Icons.Rounded.Add,
-                enabled = true,
-                onClick = actions.onAddPage
-            )
-            ScratchpadToolButton(
-                label = "删页",
-                icon = Icons.Rounded.DeleteOutline,
-                enabled = doc.pages.size > 1 || currentPage.strokes.isNotEmpty(),
-                onClick = actions.onDeleteCurrentPage
-            )
-            ScratchpadToolButton(
-                label = "撤销",
-                icon = Icons.AutoMirrored.Rounded.Undo,
-                enabled = currentPage.strokes.isNotEmpty(),
-                onClick = actions.onUndoStroke
-            )
-
-            // 3 种暖色墨水
             Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.padding(horizontal = 2.dp, vertical = 3.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ScratchpadInkColor.entries.forEach { ink ->
-                    val swatchColor = Color(ink.colorHex(deskColors.isNight))
-                    val selected = state.selectedInkColor == ink
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                            .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) deskColors.primaryAccent else deskColors.cardBorder,
-                                shape = CircleShape
-                            )
-                            .clickable { actions.onSelectInkColor(ink) }
-                    )
+                // 3 种暖色墨水
+                Row(
+                    modifier = Modifier.height(32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ScratchpadInkColor.entries.forEach { ink ->
+                        val swatchColor = Color(ink.colorHex(deskColors.isNight))
+                        val selected = state.selectedInkColor == ink
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) deskColors.primaryAccent else deskColors.cardBorder,
+                                    shape = CircleShape
+                                )
+                                .clickable { actions.onSelectInkColor(ink) }
+                        )
+                    }
                 }
-            }
 
-            // 2 档笔触粗细
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ScratchpadStrokeWidth.entries.forEach { width ->
-                    val selected = state.selectedStrokeWidth == width
-                    Surface(
-                        onClick = { actions.onSelectStrokeWidth(width) },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selected) {
-                            deskColors.primaryAccent.copy(alpha = 0.18f)
-                        } else {
-                            deskColors.trackInactive.copy(alpha = 0.5f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) deskColors.primaryAccent.copy(alpha = 0.48f) else deskColors.cardBorder.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Text(
-                            text = width.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) deskColors.primaryAccent else deskColors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
+                // 2 档笔触粗细
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ScratchpadStrokeWidth.entries.forEach { width ->
+                        val selected = state.selectedStrokeWidth == width
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) {
+                                        deskColors.primaryAccent.copy(alpha = 0.18f)
+                                    } else {
+                                        deskColors.trackInactive.copy(alpha = 0.5f)
+                                    }
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) {
+                                        deskColors.primaryAccent.copy(alpha = 0.48f)
+                                    } else {
+                                        deskColors.cardBorder.copy(alpha = 0.5f)
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { actions.onSelectStrokeWidth(width) }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = width.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) deskColors.primaryAccent else deskColors.textSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -907,29 +936,27 @@ private fun ScratchpadToolButton(
     onClick: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        color = deskColors.trackInactive.copy(alpha = if (enabled) 0.55f else 0.28f)
+    Row(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(deskColors.trackInactive.copy(alpha = if (enabled) 0.55f else 0.28f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f),
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (enabled) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f)
+        )
     }
 }
 
