@@ -3,7 +3,7 @@
 ===/<repository>/===
 .gitattributes[FV4T]: F:声明全仓库文本按 LF 检出，保证跨平台字节一致 | R:- | A:覆盖所有文本文件 eol=lf，二进制由 Git 自动识别不改写 | S:AOCI 基线比对原始字节，缺此文件 Windows 检出会整树 stale
 .gitignore[FV4T]: F:忽略构建产物、本机签名配置与 AOCI 本机宿主集成文件 | R:- | A:忽略 /build、/app/build、local.properties、.idea、keystore*、*.jks、*.keystore、keystore_base64.txt 与 .mcp.json*；索引资产必须保持可见 | S:.mcp.json 为机器绑定文件不入库；aoci.txt 等资产被忽略会被 scan 静默跳过
-AGENTS.md[SG6S]: F:面向模型的仓库规范：AOCI 托管认知区块 + CozyDesk AI 维修与协作规范 | R:- | A:aoci:begin/end 之间为 aoci init 写入的托管区块；其后规定先读 AOCI 索引、七条项目红线（默认启动 DASHBOARD/色板/断点/凭据/AudioFocus/Room 迁移/UI 与系统防坑）、最小范围修复、Gradle 门禁与 PR 规则 | S:托管区块由 aoci init 维护；红线强调禁纯白纯黑、半透明零阴影、ColorOS 一次性流先落盘解码、Room 禁 destructive fallback
+AGENTS.md[SG6S]: F:面向模型的仓库规范：AOCI 托管认知区块 + CozyDesk AI 维修与协作规范 | R:- | A:aoci:begin/end 之间为 aoci init 写入的托管区块；其后规定先读 AOCI 索引、七条项目红线（默认启动 DASHBOARD/色板/断点/凭据/AudioFocus/Room 迁移/UI 与系统防坑）、最小范围修复、Gradle 门禁、PR 规则与里程碑自动收尾回写 | S:托管区块由 aoci init 维护；重要里程碑须自动执行 aoci_maintain 并原地回写 Google Drive 记忆中心（严格私有且禁写凭据）
 LICENSE[SG4S]: F:MIT + No Capture License (MITNC-1.1) 源码可见许可全文 | R:- | A:非 OSI 开源；授予使用/修改/分发权利但排除抓取、训练与评测用途，须保留版权声明、SPDX 与 CMI | S:-
 README.md[SG7M]: F:CozyDesk 项目总览：v1.1.0 正式版（Phase 1–6）进度、架构分层、素材替换规格、AOCI 索引说明与构建发布流程 | R:- | A:说明 Phase 1–6 与 v1.0.0/v1.1.0 更新（含默认工作台总览入口、网易云默认音源、分批加载歌单、全屏歌词隐显、白噪音预设、毛玻璃浮层）、素材替换路径、Gradle 验证与 Release 签名 Secrets | S:素材文件名是运行期按名查找的约定：bg_room_*.webp 与 noise_*.ogg 缺失时自动降级；README 属受管文件，改动后须 aoci_maintain
 build.gradle.kts[FV5T]: F:根 Gradle 构建脚本：声明各插件版本但不启用 | R:code:gradle/libs.versions.toml, code:app/build.gradle.kts | A:plugins 块用 alias(...) apply false 声明 android/kotlin/compose/ksp/serialization 五个插件；hilt 仅注释保留 | S:根脚本不启用任何插件，版本统一由 libs.versions.toml 管理

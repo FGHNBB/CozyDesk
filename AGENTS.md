@@ -149,3 +149,9 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
 - 所有 Bug 自动/辅助修复统一在 `fix/issue-<N>` 分支进行，提交 PR 指向 `main`，并在 PR 正文中包含变更文件清单、验证结果与 `Closes #<N>`。
 - PR 合并前须通过 `PR Check` 工作流，并在 Actions Artifacts 中产出 `cozydesk-debug-apk` 供平板装包实测验证。
 
+### 6. 里程碑自动收尾与记忆回写
+
+- 每当完成重要里程碑（如发版、合入 `main`、AOCI 索引对齐、新增关键技能/规范或变更仓库基线）时，**无需等待用户提醒**，Agent 应自动完成两项收尾：
+  1. 若本次改动涉及受 AOCI 管理的文件且当前环境已接入 `aoci` MCP，自动执行 `aoci_maintain` 增量对齐索引；
+  2. 若当前环境已连接 Google Drive（`gdrive`），自动使用 `gdrive mutate update` 原地回写 `Agent Memory Center/CozyDesk/CozyDesk_Work_Handover.md`（ID：`1CD-P_b7WQYu8zTqmi5RwiiJc3ywNQcZB`）及 `AGENT_MEMORY_INDEX.md`（ID：`1afWOkZWMqfaLoySlJYbyS97uaWtlzuXP`），保持文件严格私有、严禁写入任何凭据或密钥。
+
