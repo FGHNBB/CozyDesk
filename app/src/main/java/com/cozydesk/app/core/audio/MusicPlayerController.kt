@@ -1,20 +1,6 @@
 package com.cozydesk.app.core.audio
 
-import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.datasource.HttpDataSource
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import com.cozydesk.app.domain.contract.StreamResolutionResult
 import com.cozydesk.app.domain.contract.TrackStreamResolver
 import com.cozydesk.app.domain.model.AudioTrack
@@ -23,7 +9,7 @@ import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.PlaybackRepeatMode
 import com.cozydesk.app.domain.model.TrackSource
-import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,12 +25,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 
 /**
  * 应用级书桌音乐双源播放控制器（Phase 3 本地 SAF + Phase 4 网易云直连）。
  *
- * 负责以 Media3 [MediaController] 连接 [MusicPlaybackService]，对外提供：
+ * 通过 [PlaybackEngineAdapter] 接缝解耦底层 Media3 [androidx.media3.session.MediaController]，对外提供：
  * - [state]: 实时播放列表、当前曲目、播放进度、循环模式与音量状态流
  * - [events]: 面向用户的轻量提示消息（如跳过失效曲目、无版权/VIP 自动跳过与熔断提示）
  * - [invalidTrackUris]: 本地失效曲目 URI 事件流，供仓储层清理 Room 过期记录
@@ -55,14 +40,26 @@ import java.io.File
  * - 仅在真正播放/切歌至 [TrackSource.NETEASE] 曲目时按需懒解析真实音频流；开播后异步预取下一首 URL。
  * - 全程通过 [PlaybackSkipGuard] 提供连续跳过熔断保护，避免全 VIP 或全失效歌单死循环。
  */
-class MusicPlayerController(
-    context: Context,
-    private val streamResolver: TrackStreamResolver
+class MusicPlayerController internal constructor(
+    private val engine: PlaybackEngineAdapter,
+    private val streamResolver: TrackStreamResolver,
+    private val controllerScope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainThreadDispatch: (() -> Unit) -> Unit = { it() },
+    private val ownsScope: Boolean = false,
+    private val positionPollIntervalMs: Long = POSITION_POLL_INTERVAL_MS
 ) {
-
-    private val appContext: Context = context.applicationContext
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    constructor(
+        context: Context,
+        streamResolver: TrackStreamResolver
+    ) : this(
+        engine = Media3PlaybackEngineAdapter(context),
+        streamResolver = streamResolver,
+        controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        ioDispatcher = Dispatchers.IO,
+        mainThreadDispatch = createAndroidMainThreadDispatcher(),
+        ownsScope = true
+    )
 
     private val _state = MutableStateFlow(MusicPlayerState())
     val state: StateFlow<MusicPlayerState> = _state.asStateFlow()
@@ -76,8 +73,6 @@ class MusicPlayerController(
     private val skipGuard = PlaybackSkipGuard(hardMaxSkips = DEFAULT_MAX_CONSECUTIVE_SKIPS)
     private val retryPolicy = NeteaseStreamRetryPolicy(maxRetriesPerTrack = 1)
 
-    private var controllerFuture: ListenableFuture<MediaController>? = null
-    private var mediaController: MediaController? = null
     private var positionTickerJob: Job? = null
     private var resolveJob: Job? = null
     private var prefetchJob: Job? = null
@@ -100,7 +95,14 @@ class MusicPlayerController(
 
     private var isReleased: Boolean = false
 
-    private val playerListener = object : Player.Listener {
+    private val engineListener = object : PlaybackEngineListener {
+        override fun onConnected() {
+            runOnMain {
+                if (isReleased) return@runOnMain
+                onEngineConnected()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 skipGuard.reset()
@@ -112,55 +114,58 @@ class MusicPlayerController(
             } else {
                 stopPositionTicker()
             }
-            syncStateFromController()
+            syncStateFromEngine()
         }
 
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            val controller = mediaController ?: return
+        override fun onPlaybackStateChanged(playbackState: EnginePlaybackState) {
+            if (!engine.isConnected) return
             when (playbackState) {
-                Player.STATE_READY -> {
-                    if (controller.isPlaying || controller.playWhenReady) {
+                EnginePlaybackState.READY -> {
+                    if (engine.isPlaying || engine.playWhenReady) {
                         skipGuard.reset()
                         retryPolicy.reset()
                         if (activePlaybackSource == TrackSource.NETEASE) {
                             maybePrefetchNextNeteaseTrack()
                         }
                     }
-                    syncStateFromController()
+                    syncStateFromEngine()
                 }
-                Player.STATE_ENDED -> {
+
+                EnginePlaybackState.ENDED -> {
                     stopPositionTicker()
                     handlePlaybackEnded()
                 }
+
                 else -> {
-                    syncStateFromController()
+                    syncStateFromEngine()
                 }
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            syncStateFromController()
+        override fun onMediaItemTransition(mediaId: String?) {
+            syncStateFromEngine()
         }
 
-        override fun onRepeatModeChanged(repeatMode: Int) {
+        override fun onRepeatModeChanged(repeatMode: EngineRepeatMode) {
             if (activePlaybackSource == TrackSource.LOCAL) {
-                syncRepeatModeFromController()
+                syncRepeatModeFromEngine()
             }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (activePlaybackSource == TrackSource.LOCAL) {
-                syncRepeatModeFromController()
+                syncRepeatModeFromEngine()
             }
         }
 
-        override fun onPlayerError(error: PlaybackException) {
+        override fun onPlayerError(error: EngineError) {
             handlePlaybackError(error)
         }
     }
 
     init {
-        connectToService()
+        engine.setListener(engineListener)
+        engine.connect()
     }
 
     /**
@@ -208,7 +213,7 @@ class MusicPlayerController(
             activePlaybackSource = TrackSource.LOCAL
             activePlaybackQueue = tracks
 
-            val currentUri = mediaController?.currentMediaItem?.mediaId
+            val currentUri = engine.currentMediaItemId
                 ?: currentState.currentTrack?.takeIf { it.source == TrackSource.LOCAL }?.uri
             val matchedIndex = currentUri?.let { uri ->
                 tracks.indexOfFirst { it.uri == uri }
@@ -251,8 +256,8 @@ class MusicPlayerController(
                 )
             }
 
-            val controller = mediaController ?: return@runOnMain
-            syncControllerQueuePreservingCurrent(controller, tracks)
+            if (!engine.isConnected) return@runOnMain
+            syncEngineQueuePreservingCurrent(tracks)
         }
     }
 
@@ -385,6 +390,7 @@ class MusicPlayerController(
                     activePlaybackQueue = targetQueue
                     playNeteaseTrackAt(index = targetIndex, resetGuard = true)
                 }
+
                 TrackSource.LOCAL -> {
                     val existingIndex = findTrackIndex(localTracks, track)
                     val targetQueue = if (existingIndex >= 0) {
@@ -413,6 +419,7 @@ class MusicPlayerController(
                     activePlaybackQueue = displayed.toList()
                     playNeteaseTrackAt(index = index, resetGuard = true)
                 }
+
                 TrackSource.LOCAL -> {
                     playLocalTrackAt(index = index, queue = localTracks, resetGuard = true)
                 }
@@ -423,20 +430,19 @@ class MusicPlayerController(
     fun togglePlayPause() {
         runOnMain {
             if (isReleased) return@runOnMain
-            val controller = mediaController
-            if (controller == null) {
+            if (!engine.isConnected) {
                 val hasAnyTracks = activePlaybackQueue.isNotEmpty() ||
                     tracksForSource(_state.value.source).isNotEmpty()
                 if (hasAnyTracks) {
                     pendingTogglePlay = true
-                    connectToService()
+                    engine.connect()
                 }
                 return@runOnMain
             }
 
-            if (controller.isPlaying) {
-                runCatching { controller.pause() }
-                syncStateFromController()
+            if (engine.isPlaying) {
+                runCatching { engine.pause() }
+                syncStateFromEngine()
                 return@runOnMain
             }
 
@@ -445,16 +451,16 @@ class MusicPlayerController(
             }
 
             if (activePlaybackSource == TrackSource.NETEASE && activePlaybackQueue.isNotEmpty()) {
-                val canResumeDirectly = controller.mediaItemCount > 0 &&
+                val canResumeDirectly = engine.mediaItemCount > 0 &&
                     activeNeteaseTrack != null &&
-                    controller.currentMediaItem?.mediaId == activeNeteaseTrack?.trackKey() &&
-                    (controller.playbackState == Player.STATE_READY ||
-                        controller.playbackState == Player.STATE_BUFFERING)
+                    engine.currentMediaItemId == activeNeteaseTrack?.trackKey() &&
+                    (engine.playbackState == EnginePlaybackState.READY ||
+                        engine.playbackState == EnginePlaybackState.BUFFERING)
 
                 if (canResumeDirectly) {
                     skipGuard.reset()
-                    runCatching { controller.play() }
-                    syncStateFromController()
+                    runCatching { engine.play() }
+                    syncStateFromEngine()
                 } else {
                     val targetIndex = activePlaybackIndex.takeIf { it in activePlaybackQueue.indices } ?: 0
                     playNeteaseTrackAt(index = targetIndex, resetGuard = true)
@@ -468,23 +474,23 @@ class MusicPlayerController(
                 runCatching {
                     skipGuard.reset()
                     val targetIndex = activePlaybackIndex.takeIf { it in localTracks.indices } ?: 0
-                    if (controller.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
-                        ensureLocalQueueLoaded(controller, localTracks, startIndex = targetIndex)
-                        controller.seekToDefaultPosition(targetIndex)
-                        controller.prepare()
-                        controller.play()
-                    } else if (controller.playbackState == Player.STATE_ENDED) {
-                        controller.seekToDefaultPosition(0)
-                        controller.prepare()
-                        controller.play()
-                    } else if (controller.playbackState == Player.STATE_IDLE) {
-                        controller.prepare()
-                        controller.play()
+                    if (engine.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
+                        ensureLocalQueueLoaded(localTracks, startIndex = targetIndex)
+                        engine.seekToDefaultPosition(targetIndex)
+                        engine.prepare()
+                        engine.play()
+                    } else if (engine.playbackState == EnginePlaybackState.ENDED) {
+                        engine.seekToDefaultPosition(0)
+                        engine.prepare()
+                        engine.play()
+                    } else if (engine.playbackState == EnginePlaybackState.IDLE) {
+                        engine.prepare()
+                        engine.play()
                     } else {
-                        controller.play()
+                        engine.play()
                     }
                 }
-                syncStateFromController()
+                syncStateFromEngine()
                 return@runOnMain
             }
 
@@ -513,7 +519,7 @@ class MusicPlayerController(
 
             _state.update { it.copy(positionMs = clamped) }
             runCatching {
-                mediaController?.seekTo(clamped)
+                engine.seekTo(clamped)
             }
         }
     }
@@ -536,8 +542,7 @@ class MusicPlayerController(
             }
 
             if (activePlaybackSource == TrackSource.LOCAL && localTracks.isNotEmpty()) {
-                val controller = mediaController
-                if (controller == null) {
+                if (!engine.isConnected) {
                     val nextIndex = skipGuard.nextIndex(
                         currentIndex = activePlaybackIndex,
                         playlistSize = localTracks.size,
@@ -550,7 +555,7 @@ class MusicPlayerController(
                 }
 
                 runCatching {
-                    if (controller.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
+                    if (engine.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
                         val nextIndex = skipGuard.nextIndex(
                             currentIndex = activePlaybackIndex,
                             playlistSize = localTracks.size,
@@ -559,18 +564,18 @@ class MusicPlayerController(
                         playLocalTrackAt(index = nextIndex, queue = localTracks, resetGuard = true)
                         return@runCatching
                     }
-                    if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
-                        val nextIndex = (controller.currentMediaItemIndex + 1).mod(controller.mediaItemCount)
-                        controller.seekToDefaultPosition(nextIndex)
-                    } else if (controller.hasNextMediaItem()) {
-                        controller.seekToNextMediaItem()
+                    if (engine.repeatMode == EngineRepeatMode.ONE) {
+                        val nextIndex = (engine.currentMediaItemIndex + 1).mod(engine.mediaItemCount)
+                        engine.seekToDefaultPosition(nextIndex)
+                    } else if (engine.hasNextMediaItem) {
+                        engine.seekToNext()
                     } else {
-                        controller.seekToDefaultPosition(0)
+                        engine.seekToDefaultPosition(0)
                     }
-                    controller.prepare()
-                    controller.play()
+                    engine.prepare()
+                    engine.play()
                 }
-                syncStateFromController()
+                syncStateFromEngine()
                 return@runOnMain
             }
 
@@ -599,8 +604,7 @@ class MusicPlayerController(
             }
 
             if (activePlaybackSource == TrackSource.LOCAL && localTracks.isNotEmpty()) {
-                val controller = mediaController
-                if (controller == null) {
+                if (!engine.isConnected) {
                     val prevIndex = skipGuard.previousIndex(
                         currentIndex = activePlaybackIndex,
                         playlistSize = localTracks.size,
@@ -613,7 +617,7 @@ class MusicPlayerController(
                 }
 
                 runCatching {
-                    if (controller.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
+                    if (engine.mediaItemCount == 0 || loadedQueueKeys != localTracks.map { it.trackKey() }) {
                         val prevIndex = skipGuard.previousIndex(
                             currentIndex = activePlaybackIndex,
                             playlistSize = localTracks.size,
@@ -622,18 +626,18 @@ class MusicPlayerController(
                         playLocalTrackAt(index = prevIndex, queue = localTracks, resetGuard = true)
                         return@runCatching
                     }
-                    if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
-                        val prevIndex = (controller.currentMediaItemIndex - 1).mod(controller.mediaItemCount)
-                        controller.seekToDefaultPosition(prevIndex)
-                    } else if (controller.hasPreviousMediaItem()) {
-                        controller.seekToPreviousMediaItem()
+                    if (engine.repeatMode == EngineRepeatMode.ONE) {
+                        val prevIndex = (engine.currentMediaItemIndex - 1).mod(engine.mediaItemCount)
+                        engine.seekToDefaultPosition(prevIndex)
+                    } else if (engine.hasPreviousMediaItem) {
+                        engine.seekToPrevious()
                     } else {
-                        controller.seekToDefaultPosition(controller.mediaItemCount - 1)
+                        engine.seekToDefaultPosition(engine.mediaItemCount - 1)
                     }
-                    controller.prepare()
-                    controller.play()
+                    engine.prepare()
+                    engine.play()
                 }
-                syncStateFromController()
+                syncStateFromEngine()
                 return@runOnMain
             }
 
@@ -649,11 +653,11 @@ class MusicPlayerController(
             if (isReleased) return@runOnMain
             val nextMode = _state.value.repeatMode.next()
             _state.update { it.copy(repeatMode = nextMode) }
-            mediaController?.let { controller ->
+            if (engine.isConnected) {
                 if (activePlaybackSource == TrackSource.LOCAL) {
-                    applyRepeatModeToController(controller, nextMode)
+                    applyRepeatModeToEngine(nextMode)
                 } else {
-                    applyNeteaseSingleItemRepeatMode(controller)
+                    applyNeteaseSingleItemRepeatMode()
                 }
             }
         }
@@ -665,7 +669,7 @@ class MusicPlayerController(
         runOnMain {
             if (isReleased) return@runOnMain
             runCatching {
-                mediaController?.volume = clamped
+                engine.setVolume(clamped)
             }
         }
     }
@@ -676,13 +680,10 @@ class MusicPlayerController(
             isReleased = true
             cancelNeteaseJobs()
             stopPositionTicker()
-            mediaController?.removeListener(playerListener)
-            mediaController = null
-            controllerFuture?.let { future ->
-                MediaController.releaseFuture(future)
+            engine.release()
+            if (ownsScope) {
+                controllerScope.cancel()
             }
-            controllerFuture = null
-            controllerScope.cancel()
         }
     }
 
@@ -717,24 +718,23 @@ class MusicPlayerController(
             )
         }
 
-        val controller = mediaController
-        if (controller == null) {
+        if (!engine.isConnected) {
             pendingPlayTrack = targetTrack
             pendingTogglePlay = false
-            connectToService()
+            engine.connect()
             return
         }
 
         runCatching {
-            applyRepeatModeToController(controller, _state.value.repeatMode)
-            ensureLocalQueueLoaded(controller, queue, startIndex = index)
-            if (controller.currentMediaItemIndex != index || controller.currentPosition > 0L) {
-                controller.seekToDefaultPosition(index)
+            applyRepeatModeToEngine(_state.value.repeatMode)
+            ensureLocalQueueLoaded(queue, startIndex = index)
+            if (engine.currentMediaItemIndex != index || engine.currentPositionMs > 0L) {
+                engine.seekToDefaultPosition(index)
             }
-            controller.prepare()
-            controller.play()
+            engine.prepare()
+            engine.play()
         }
-        syncStateFromController()
+        syncStateFromEngine()
     }
 
     private fun playNeteaseTrackAt(
@@ -774,17 +774,16 @@ class MusicPlayerController(
             )
         }
 
-        val controller = mediaController
-        if (controller == null) {
+        if (!engine.isConnected) {
             pendingPlayTrack = targetTrack
             pendingTogglePlay = false
-            connectToService()
+            engine.connect()
             return
         }
 
         runCatching {
-            if (controller.isPlaying) {
-                controller.pause()
+            if (engine.isPlaying) {
+                engine.pause()
             }
         }
 
@@ -818,17 +817,18 @@ class MusicPlayerController(
                         return@launch
                     }
 
-                    val activeController = mediaController ?: return@launch
-                    val mediaItem = targetTrack.toMediaItem(resolvedUri = resolvedUri)
+                    if (!engine.isConnected) return@launch
+                    val queueItem = targetTrack.toEngineQueueItem(resolvedUri = resolvedUri)
                     runCatching {
-                        applyNeteaseSingleItemRepeatMode(activeController)
-                        activeController.setMediaItem(mediaItem, 0L)
+                        applyNeteaseSingleItemRepeatMode()
+                        engine.setSingleMediaItem(queueItem, 0L)
                         loadedQueueKeys = listOf(targetTrack.trackKey())
-                        activeController.prepare()
-                        activeController.play()
+                        engine.prepare()
+                        engine.play()
                     }
-                    syncStateFromController()
+                    syncStateFromEngine()
                 }
+
                 is StreamResolutionResult.Skip -> {
                     handleNeteaseResolutionSkip(
                         track = targetTrack,
@@ -901,7 +901,7 @@ class MusicPlayerController(
 
         prefetchedForRequestId = requestId
         prefetchJob?.cancel()
-        prefetchJob = controllerScope.launch(Dispatchers.IO) {
+        prefetchJob = controllerScope.launch(ioDispatcher) {
             runCatching {
                 streamResolver.resolvePlayableStream(nextTrack)
             }
@@ -910,7 +910,7 @@ class MusicPlayerController(
 
     private fun handlePlaybackEnded() {
         if (activePlaybackSource != TrackSource.NETEASE) {
-            syncStateFromController()
+            syncStateFromEngine()
             return
         }
         if (resolveJob?.isActive == true) {
@@ -924,7 +924,7 @@ class MusicPlayerController(
 
         val queue = activePlaybackQueue
         if (queue.isEmpty()) {
-            syncStateFromController()
+            syncStateFromEngine()
             return
         }
 
@@ -936,23 +936,20 @@ class MusicPlayerController(
         if (nextIndex in queue.indices) {
             playNeteaseTrackAt(index = nextIndex, resetGuard = true)
         } else {
-            syncStateFromController()
+            syncStateFromEngine()
         }
     }
 
-    private fun handlePlaybackError(error: PlaybackException) {
-        val controller = mediaController ?: return
+    private fun handlePlaybackError(error: EngineError) {
+        if (!engine.isConnected) return
         if (activePlaybackSource == TrackSource.NETEASE) {
-            handleNeteasePlaybackError(controller, error)
+            handleNeteasePlaybackError(error)
         } else {
-            handleLocalPlaybackError(controller)
+            handleLocalPlaybackError()
         }
     }
 
-    private fun handleNeteasePlaybackError(
-        controller: MediaController,
-        error: PlaybackException
-    ) {
+    private fun handleNeteasePlaybackError(error: EngineError) {
         prefetchJob?.cancel()
         prefetchJob = null
 
@@ -969,7 +966,7 @@ class MusicPlayerController(
             retryPolicy.tryConsumeRetry(trackKey, isRecoverable)
         ) {
             runCatching { streamResolver.invalidateCachedStream(failedTrack) }
-            runCatching { controller.stop() }
+            runCatching { engine.stop() }
             playNeteaseTrackAt(index = activePlaybackIndex, resetGuard = false)
             return
         }
@@ -1006,34 +1003,21 @@ class MusicPlayerController(
             return
         }
 
-        runCatching { controller.stop() }
+        runCatching { engine.stop() }
         playNeteaseTrackAt(index = nextIndex, resetGuard = false)
     }
 
-    private fun isRecoverableNeteaseStreamError(error: PlaybackException): Boolean {
-        var cause: Throwable? = error.cause
-        var depth = 0
-        while (cause != null && depth < 6) {
-            if (cause is HttpDataSource.InvalidResponseCodeException) {
-                return NeteaseStreamRetryPolicy.isRecoverableHttpStatus(cause.responseCode)
-            }
-            cause = cause.cause
-            depth++
+    private fun isRecoverableNeteaseStreamError(error: EngineError): Boolean {
+        if (error.httpStatusCode != null) {
+            return NeteaseStreamRetryPolicy.isRecoverableHttpStatus(error.httpStatusCode)
         }
-        return when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> true
-            else -> false
-        }
+        return error.isRecoverableIo
     }
 
-    private fun handleLocalPlaybackError(controller: MediaController) {
+    private fun handleLocalPlaybackError() {
         val playlist = localTracks
-        val failedIndex = controller.currentMediaItemIndex
-        val failedMediaId = controller.currentMediaItem?.mediaId
+        val failedIndex = engine.currentMediaItemIndex
+        val failedMediaId = engine.currentMediaItemId
         val failedTrack = failedMediaId?.let { uri ->
             playlist.firstOrNull { it.uri == uri }
         } ?: playlist.getOrNull(failedIndex)
@@ -1050,7 +1034,7 @@ class MusicPlayerController(
         }
         _events.tryEmit(notice)
 
-        val itemCount = controller.mediaItemCount
+        val itemCount = engine.mediaItemCount
         val canContinue = skipGuard.recordFailureAndCanContinue(
             trackKey = brokenUri.orEmpty(),
             playlistSize = itemCount
@@ -1061,7 +1045,7 @@ class MusicPlayerController(
             repeatMode = effectiveSkipRepeatMode(_state.value.repeatMode)
         )
         val nextMediaId = if (nextIndex in 0 until itemCount) {
-            runCatching { controller.getMediaItemAt(nextIndex).mediaId }.getOrNull()
+            engine.mediaIdAt(nextIndex)
         } else {
             null
         }
@@ -1079,11 +1063,11 @@ class MusicPlayerController(
         }
 
         runCatching {
-            controller.seekToDefaultPosition(nextIndex)
-            controller.prepare()
-            controller.play()
+            engine.seekToDefaultPosition(nextIndex)
+            engine.prepare()
+            engine.play()
         }
-        syncStateFromController()
+        syncStateFromEngine()
     }
 
     private fun stopPlaybackForCircuitBreaker(notice: String?) {
@@ -1092,58 +1076,30 @@ class MusicPlayerController(
         cancelNeteaseJobs()
         stopPositionTicker()
         runCatching {
-            mediaController?.pause()
-            mediaController?.stop()
+            engine.pause()
+            engine.stop()
         }
         if (!notice.isNullOrBlank()) {
             _events.tryEmit(notice)
         }
-        syncStateFromController()
+        syncStateFromEngine()
     }
 
-    private fun connectToService() {
-        if (isReleased || controllerFuture != null) return
-        val sessionToken = SessionToken(
-            appContext,
-            ComponentName(appContext, MusicPlaybackService::class.java)
-        )
-        val future = MediaController.Builder(appContext, sessionToken).buildAsync()
-        controllerFuture = future
-        future.addListener(
-            {
-                if (isReleased) {
-                    MediaController.releaseFuture(future)
-                    return@addListener
-                }
-                val controller = runCatching { future.get() }.getOrNull()
-                if (controller == null) {
-                    controllerFuture = null
-                    return@addListener
-                }
-                onControllerConnected(controller)
-            },
-            ContextCompat.getMainExecutor(appContext)
-        )
-    }
-
-    private fun onControllerConnected(controller: MediaController) {
-        mediaController = controller
-        controller.addListener(playerListener)
-
+    private fun onEngineConnected() {
         runCatching {
-            controller.volume = _state.value.volume.coerceIn(0f, 1f)
+            engine.setVolume(_state.value.volume.coerceIn(0f, 1f))
             if (activePlaybackSource == TrackSource.LOCAL) {
-                applyRepeatModeToController(controller, _state.value.repeatMode)
+                applyRepeatModeToEngine(_state.value.repeatMode)
             } else {
-                applyNeteaseSingleItemRepeatMode(controller)
+                applyNeteaseSingleItemRepeatMode()
             }
         }
 
         if (activePlaybackSource == TrackSource.LOCAL && localTracks.isNotEmpty()) {
-            syncControllerQueuePreservingCurrent(controller, localTracks)
-        } else if (controller.mediaItemCount > 0) {
-            loadedQueueKeys = List(controller.mediaItemCount) { idx ->
-                controller.getMediaItemAt(idx).mediaId
+            syncEngineQueuePreservingCurrent(localTracks)
+        } else if (engine.mediaItemCount > 0) {
+            loadedQueueKeys = List(engine.mediaItemCount) { idx ->
+                engine.mediaIdAt(idx).orEmpty()
             }
         }
 
@@ -1156,129 +1112,126 @@ class MusicPlayerController(
             queuedTrack != null -> {
                 playTrack(queuedTrack)
             }
+
             shouldToggle -> {
                 togglePlayPause()
             }
+
             else -> {
-                syncStateFromController()
-                if (controller.isPlaying) {
+                syncStateFromEngine()
+                if (engine.isPlaying) {
                     startPositionTicker()
                 }
             }
         }
     }
 
-    private fun syncControllerQueuePreservingCurrent(
-        controller: MediaController,
-        tracks: List<AudioTrack>
-    ) {
+    private fun syncEngineQueuePreservingCurrent(tracks: List<AudioTrack>) {
         val newKeys = tracks.map { it.trackKey() }
-        if (newKeys == loadedQueueKeys && controller.mediaItemCount == newKeys.size) {
-            syncStateFromController()
+        if (newKeys == loadedQueueKeys && engine.mediaItemCount == newKeys.size) {
+            syncStateFromEngine()
             return
         }
 
         runCatching {
             if (tracks.isEmpty()) {
-                controller.clearMediaItems()
+                engine.clearMediaItems()
                 loadedQueueKeys = emptyList()
                 stopPositionTicker()
-                syncStateFromController()
+                syncStateFromEngine()
                 return
             }
 
-            val mediaItems = tracks.map { it.toMediaItem() }
-            val currentItemIndex = controller.currentMediaItemIndex
-            val currentMediaId = controller.currentMediaItem?.mediaId
+            val queueItems = tracks.map { it.toEngineQueueItem() }
+            val currentItemIndex = engine.currentMediaItemIndex
+            val currentMediaId = engine.currentMediaItemId
             val newIndexOfCurrent = currentMediaId?.let { id ->
                 newKeys.indexOf(id)
             } ?: -1
 
-            val canPreserveInPlace = controller.mediaItemCount > 0 &&
-                currentItemIndex in 0 until controller.mediaItemCount &&
+            val canPreserveInPlace = engine.mediaItemCount > 0 &&
+                currentItemIndex in 0 until engine.mediaItemCount &&
                 newIndexOfCurrent >= 0
 
             if (canPreserveInPlace) {
-                if (currentItemIndex + 1 < controller.mediaItemCount) {
-                    controller.removeMediaItems(currentItemIndex + 1, controller.mediaItemCount)
+                if (currentItemIndex + 1 < engine.mediaItemCount) {
+                    engine.removeMediaItems(currentItemIndex + 1, engine.mediaItemCount)
                 }
                 if (currentItemIndex > 0) {
-                    controller.removeMediaItems(0, currentItemIndex)
+                    engine.removeMediaItems(0, currentItemIndex)
                 }
                 if (newIndexOfCurrent > 0) {
-                    controller.addMediaItems(0, mediaItems.subList(0, newIndexOfCurrent))
+                    engine.addMediaItems(0, queueItems.subList(0, newIndexOfCurrent))
                 }
-                if (newIndexOfCurrent + 1 < mediaItems.size) {
-                    controller.addMediaItems(
+                if (newIndexOfCurrent + 1 < queueItems.size) {
+                    engine.addMediaItems(
                         newIndexOfCurrent + 1,
-                        mediaItems.subList(newIndexOfCurrent + 1, mediaItems.size)
+                        queueItems.subList(newIndexOfCurrent + 1, queueItems.size)
                     )
                 }
                 loadedQueueKeys = newKeys
             } else {
-                val wasPlaying = controller.isPlaying
+                val wasPlaying = engine.isPlaying
                 val fallbackIndex = activePlaybackIndex.coerceIn(0, tracks.lastIndex)
-                controller.setMediaItems(mediaItems, fallbackIndex, 0L)
-                controller.prepare()
+                engine.setMediaItems(queueItems, fallbackIndex, 0L)
+                engine.prepare()
                 if (wasPlaying) {
-                    controller.play()
+                    engine.play()
                 } else {
-                    controller.pause()
+                    engine.pause()
                 }
                 loadedQueueKeys = newKeys
             }
         }
-        syncStateFromController()
+        syncStateFromEngine()
     }
 
     private fun ensureLocalQueueLoaded(
-        controller: MediaController,
         tracks: List<AudioTrack>,
         startIndex: Int
     ) {
         val newKeys = tracks.map { it.trackKey() }
-        if (controller.mediaItemCount == newKeys.size && loadedQueueKeys == newKeys) {
+        if (engine.mediaItemCount == newKeys.size && loadedQueueKeys == newKeys) {
             return
         }
-        val mediaItems = tracks.map { it.toMediaItem() }
-        controller.setMediaItems(mediaItems, startIndex.coerceIn(0, tracks.lastIndex), 0L)
+        val queueItems = tracks.map { it.toEngineQueueItem() }
+        engine.setMediaItems(queueItems, startIndex.coerceIn(0, tracks.lastIndex), 0L)
         loadedQueueKeys = newKeys
     }
 
-    private fun applyRepeatModeToController(
-        controller: MediaController,
-        mode: PlaybackRepeatMode
-    ) {
+    private fun applyRepeatModeToEngine(mode: PlaybackRepeatMode) {
         runCatching {
             when (mode) {
                 PlaybackRepeatMode.LIST_LOOP -> {
-                    controller.shuffleModeEnabled = false
-                    controller.repeatMode = Player.REPEAT_MODE_ALL
+                    engine.setShuffleModeEnabled(false)
+                    engine.setRepeatMode(EngineRepeatMode.ALL)
                 }
+
                 PlaybackRepeatMode.SINGLE_LOOP -> {
-                    controller.shuffleModeEnabled = false
-                    controller.repeatMode = Player.REPEAT_MODE_ONE
+                    engine.setShuffleModeEnabled(false)
+                    engine.setRepeatMode(EngineRepeatMode.ONE)
                 }
+
                 PlaybackRepeatMode.SHUFFLE -> {
-                    controller.repeatMode = Player.REPEAT_MODE_ALL
-                    controller.shuffleModeEnabled = true
+                    engine.setRepeatMode(EngineRepeatMode.ALL)
+                    engine.setShuffleModeEnabled(true)
                 }
             }
         }
     }
 
-    private fun applyNeteaseSingleItemRepeatMode(controller: MediaController) {
+    private fun applyNeteaseSingleItemRepeatMode() {
         runCatching {
-            controller.shuffleModeEnabled = false
-            controller.repeatMode = Player.REPEAT_MODE_OFF
+            engine.setShuffleModeEnabled(false)
+            engine.setRepeatMode(EngineRepeatMode.OFF)
         }
     }
 
-    private fun syncRepeatModeFromController() {
-        val controller = mediaController ?: return
+    private fun syncRepeatModeFromEngine() {
+        if (!engine.isConnected) return
         val mappedMode = when {
-            controller.repeatMode == Player.REPEAT_MODE_ONE -> PlaybackRepeatMode.SINGLE_LOOP
-            controller.shuffleModeEnabled -> PlaybackRepeatMode.SHUFFLE
+            engine.repeatMode == EngineRepeatMode.ONE -> PlaybackRepeatMode.SINGLE_LOOP
+            engine.shuffleModeEnabled -> PlaybackRepeatMode.SHUFFLE
             else -> PlaybackRepeatMode.LIST_LOOP
         }
         _state.update { current ->
@@ -1286,8 +1239,8 @@ class MusicPlayerController(
         }
     }
 
-    private fun syncStateFromController() {
-        val controller = mediaController ?: return
+    private fun syncStateFromEngine() {
+        if (!engine.isConnected) return
         val currentState = _state.value
         val displayed = tracksForSource(currentState.source)
 
@@ -1296,16 +1249,16 @@ class MusicPlayerController(
                 ?: activePlaybackQueue.getOrNull(activePlaybackIndex)
                 ?: currentState.currentTrack
             val displayIndex = resolveDisplayedIndex(displayed, resolvedTrack)
-            val hasLoadedActiveItem = controller.mediaItemCount > 0 &&
+            val hasLoadedActiveItem = engine.mediaItemCount > 0 &&
                 resolvedTrack != null &&
-                controller.currentMediaItem?.mediaId == resolvedTrack.trackKey()
+                engine.currentMediaItemId == resolvedTrack.trackKey()
             val rawPosition = if (hasLoadedActiveItem) {
-                controller.currentPosition.coerceAtLeast(0L)
+                engine.currentPositionMs.coerceAtLeast(0L)
             } else {
                 0L
             }
             val resolvedDuration = if (hasLoadedActiveItem) {
-                resolveDurationMs(controller, resolvedTrack)
+                resolveDurationMs(resolvedTrack)
             } else {
                 resolvedTrack?.durationMs?.coerceAtLeast(0L) ?: 0L
             }
@@ -1319,7 +1272,7 @@ class MusicPlayerController(
                 state.copy(
                     currentIndex = displayIndex,
                     currentTrack = resolvedTrack,
-                    isPlaying = controller.isPlaying,
+                    isPlaying = engine.isPlaying,
                     positionMs = clampedPosition,
                     durationMs = resolvedDuration,
                     localTrackCount = localTracks.size,
@@ -1329,11 +1282,11 @@ class MusicPlayerController(
             return
         }
 
-        val currentMediaId = controller.currentMediaItem?.mediaId
+        val currentMediaId = engine.currentMediaItemId
         val matchedLocalIndex = when {
             currentMediaId != null -> localTracks.indexOfFirst { it.uri == currentMediaId }
-            controller.mediaItemCount > 0 && controller.currentMediaItemIndex in localTracks.indices ->
-                controller.currentMediaItemIndex
+            engine.mediaItemCount > 0 && engine.currentMediaItemIndex in localTracks.indices ->
+                engine.currentMediaItemIndex
             else -> -1
         }
         if (matchedLocalIndex >= 0) {
@@ -1342,19 +1295,19 @@ class MusicPlayerController(
 
         val resolvedTrack = when {
             matchedLocalIndex >= 0 -> localTracks[matchedLocalIndex]
-            currentState.currentTrack != null && controller.mediaItemCount == 0 -> currentState.currentTrack
+            currentState.currentTrack != null && engine.mediaItemCount == 0 -> currentState.currentTrack
             localTracks.isNotEmpty() -> localTracks.getOrNull(
                 activePlaybackIndex.coerceIn(0, localTracks.lastIndex)
             )
             else -> null
         }
         val displayIndex = resolveDisplayedIndex(displayed, resolvedTrack)
-        val rawPosition = if (controller.mediaItemCount > 0) {
-            controller.currentPosition.coerceAtLeast(0L)
+        val rawPosition = if (engine.mediaItemCount > 0) {
+            engine.currentPositionMs.coerceAtLeast(0L)
         } else {
             0L
         }
-        val resolvedDuration = resolveDurationMs(controller, resolvedTrack)
+        val resolvedDuration = resolveDurationMs(resolvedTrack)
         val clampedPosition = if (resolvedDuration > 0L) {
             rawPosition.coerceAtMost(resolvedDuration)
         } else {
@@ -1365,7 +1318,7 @@ class MusicPlayerController(
             state.copy(
                 currentIndex = displayIndex,
                 currentTrack = resolvedTrack,
-                isPlaying = controller.isPlaying,
+                isPlaying = engine.isPlaying,
                 positionMs = clampedPosition,
                 durationMs = resolvedDuration,
                 localTrackCount = localTracks.size,
@@ -1374,10 +1327,10 @@ class MusicPlayerController(
         }
     }
 
-    private fun resolveDurationMs(controller: MediaController, track: AudioTrack?): Long {
-        val controllerDuration = controller.duration
-        return if (controllerDuration != C.TIME_UNSET && controllerDuration > 0L) {
-            controllerDuration
+    private fun resolveDurationMs(track: AudioTrack?): Long {
+        val engineDuration = engine.durationMs
+        return if (engineDuration > 0L) {
+            engineDuration
         } else {
             track?.durationMs?.coerceAtLeast(0L) ?: 0L
         }
@@ -1387,13 +1340,12 @@ class MusicPlayerController(
         if (positionTickerJob?.isActive == true) return
         positionTickerJob = controllerScope.launch {
             while (isActive) {
-                val controller = mediaController
-                if (controller == null || !controller.isPlaying) {
+                if (!engine.isConnected || !engine.isPlaying) {
                     break
                 }
                 val currentTrack = _state.value.currentTrack
-                val dur = resolveDurationMs(controller, currentTrack)
-                val pos = controller.currentPosition.coerceAtLeast(0L).let {
+                val dur = resolveDurationMs(currentTrack)
+                val pos = engine.currentPositionMs.coerceAtLeast(0L).let {
                     if (dur > 0L) it.coerceAtMost(dur) else it
                 }
                 _state.update { state ->
@@ -1403,7 +1355,7 @@ class MusicPlayerController(
                         state.copy(positionMs = pos, durationMs = dur)
                     }
                 }
-                delay(POSITION_POLL_INTERVAL_MS)
+                delay(positionPollIntervalMs)
             }
         }
     }
@@ -1477,47 +1429,25 @@ class MusicPlayerController(
         TrackSource.LOCAL -> uri
     }
 
-    private fun AudioTrack.toMediaItem(resolvedUri: String = uri): MediaItem {
-        val metadataBuilder = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(artist)
-            .setAlbumTitle(folderName)
+    private fun AudioTrack.toEngineQueueItem(resolvedUri: String = uri): EngineQueueItem =
+        EngineQueueItem(
+            mediaId = trackKey(),
+            resolvedUri = resolvedUri,
+            title = title,
+            artist = artist,
+            albumTitle = folderName,
+            artworkUri = coverUrl?.takeIf { it.isNotBlank() }
+                ?: artworkPath?.takeIf { it.isNotBlank() }
+        )
 
-        val artworkSource = coverUrl?.takeIf { it.isNotBlank() }
-            ?: artworkPath?.takeIf { it.isNotBlank() }
-        artworkSource?.let { path ->
-            val artworkUri = if (
-                path.startsWith("content://") ||
-                path.startsWith("file://") ||
-                path.startsWith("http://") ||
-                path.startsWith("https://")
-            ) {
-                path.toUri()
-            } else {
-                Uri.fromFile(File(path))
-            }
-            metadataBuilder.setArtworkUri(artworkUri)
-        }
-
-        return MediaItem.Builder()
-            .setMediaId(trackKey())
-            .setUri(resolvedUri.toUri())
-            .setMediaMetadata(metadataBuilder.build())
-            .build()
-    }
-
-    private inline fun runOnMain(crossinline block: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            block()
-        } else {
-            mainHandler.post { block() }
-        }
+    private fun runOnMain(block: () -> Unit) {
+        mainThreadDispatch(block)
     }
 
     companion object {
         private const val POSITION_POLL_INTERVAL_MS = 500L
         private const val DEFAULT_MAX_CONSECUTIVE_SKIPS = 10
-        private const val CIRCUIT_BREAKER_NOTICE = "连续跳过多首不可播曲目，已暂停播放"
+        internal const val CIRCUIT_BREAKER_NOTICE = "连续跳过多首不可播曲目，已暂停播放"
 
         internal fun resolveExpandedNeteaseQueueIndex(
             activePlaybackSource: TrackSource,
