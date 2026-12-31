@@ -6,6 +6,7 @@ import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
+import com.cozydesk.app.domain.model.FocusSessionRecord
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.RecentCheckInRecord
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,7 +45,8 @@ data class InsightsUiSlice(
     val allCheckIns: List<DailyCheckIn> = emptyList(),
     val heatmapCells: List<HeatmapCell> = emptyList(),
     val recentCheckIns: List<RecentCheckInRecord> = emptyList(),
-    val weeklyFocusMinutes: Int = 0
+    val weeklyFocusMinutes: Int = 0,
+    val focusSessions: List<FocusSessionRecord> = emptyList()
 )
 
 /**
@@ -84,7 +87,8 @@ class InsightsBackupCoordinator(
     private val scope: CoroutineScope,
     private val onNotice: (String) -> Unit,
     private val onPreferencesRestored: suspend () -> Unit,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    focusSessionsFlow: Flow<List<FocusSessionRecord>> = flowOf(emptyList())
 ) {
     private val _backupState = MutableStateFlow(BackupUiSlice())
     val backupState: StateFlow<BackupUiSlice> = _backupState.asStateFlow()
@@ -101,15 +105,17 @@ class InsightsBackupCoordinator(
         checkInCoreFlow,
         checkInStore.observeHeatmap365(),
         checkInStore.observeRecentRecords(),
-        weeklyFocusMinutesFlow
-    ) { (stats, todayCheckIn, allCheckIns), heatmapCells, recentCheckIns, weeklyFocusMinutes ->
+        weeklyFocusMinutesFlow,
+        focusSessionsFlow
+    ) { (stats, todayCheckIn, allCheckIns), heatmapCells, recentCheckIns, weeklyFocusMinutes, focusSessions ->
         InsightsUiSlice(
             checkInStats = stats,
             todayCheckIn = todayCheckIn,
             allCheckIns = allCheckIns,
             heatmapCells = heatmapCells,
             recentCheckIns = recentCheckIns,
-            weeklyFocusMinutes = weeklyFocusMinutes
+            weeklyFocusMinutes = weeklyFocusMinutes,
+            focusSessions = focusSessions
         )
     }
 

@@ -118,7 +118,10 @@ data class UserPreferences(
     val autoStartBreakAfterFocus: Boolean = false,
     val autoStartNextFocusAfterBreak: Boolean = false,
     // PRD #7: 专注空间倒数日胶囊显隐开关（默认开启）
-    val showFocusCountdownPill: Boolean = true
+    val showFocusCountdownPill: Boolean = true,
+    // PRD #3: 每日与每周专注目标（分钟）
+    val dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
+    val weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
 ) {
     val deskScene: DeskScene
         get() {

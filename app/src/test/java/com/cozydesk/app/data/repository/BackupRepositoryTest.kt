@@ -11,6 +11,7 @@ import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
 import com.cozydesk.app.domain.model.LyricFontWeight
@@ -274,7 +275,9 @@ class BackupRepositoryTest {
             breakAudioBehavior = "INVALID_BEHAVIOR",
             breakDuckVolumeRatio = 0.95f,
             autoStartBreakAfterFocus = true,
-            autoStartNextFocusAfterBreak = true
+            autoStartNextFocusAfterBreak = true,
+            dailyFocusGoalMinutes = 9999,
+            weeklyFocusGoalMinutes = 5
         )
 
         val sanitized = BackupCodec.sanitizeBackupPreferences(rawExtended)
@@ -284,6 +287,8 @@ class BackupRepositoryTest {
         assertEquals(BreakAudioBehavior.MAX_DUCK_VOLUME_RATIO, sanitized.breakDuckVolumeRatio, 0.0001f)
         assertTrue(sanitized.autoStartBreakAfterFocus)
         assertTrue(sanitized.autoStartNextFocusAfterBreak)
+        assertEquals(FocusGoalPolicy.MAX_DAILY_GOAL_MINUTES, sanitized.dailyFocusGoalMinutes)
+        assertEquals(FocusGoalPolicy.MIN_WEEKLY_GOAL_MINUTES, sanitized.weeklyFocusGoalMinutes)
         assertEquals(DeskScene.AFTERNOON_SUN.id, sanitized.selectedSceneId)
         assertEquals(NeteaseQualityLevel.HIGHER.apiValue, sanitized.neteaseQualityLevel)
         assertFalse(sanitized.skipVipPreview)
@@ -326,6 +331,8 @@ class BackupRepositoryTest {
         assertNull(decoded.preferences.lastWhiteNoiseToggleSnapshot)
         assertFalse(decoded.preferences.autoStartWhiteNoiseOnFocus)
         assertFalse(decoded.preferences.autoResumeMusicOnFocus)
+        assertEquals(FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES, decoded.preferences.dailyFocusGoalMinutes)
+        assertEquals(FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES, decoded.preferences.weeklyFocusGoalMinutes)
         assertEquals(BreakAudioBehavior.KEEP_PLAYING.name, decoded.preferences.breakAudioBehavior)
         assertEquals(
             BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,

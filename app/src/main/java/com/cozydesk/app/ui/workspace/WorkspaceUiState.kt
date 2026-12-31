@@ -5,6 +5,7 @@ import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskCompanionUiState
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.FocusSessionRecord
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteaseUiState
@@ -41,6 +42,7 @@ data class WorkspaceUiState(
     val heatmapCells: List<HeatmapCell> = emptyList(),
     val recentCheckIns: List<RecentCheckInRecord> = emptyList(),
     val weeklyFocusMinutes: Int = 0,
+    val focusSessions: List<FocusSessionRecord> = emptyList(),
     val isBackupBusy: Boolean = false,
     val backupStatusMessage: String? = null,
     val bannerMessage: String? = null,

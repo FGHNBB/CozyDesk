@@ -235,6 +235,8 @@ fun WorkspaceScreen(
                                         countdownEvents = uiState.companion.countdownEvents,
                                         todayEpochDay = uiState.companion.todayEpochDay,
                                         onOpenCountdownManager = actions.companion.onOpenCountdownManager,
+                                        dailyFocusGoalMinutes = uiState.preferences.dailyFocusGoalMinutes,
+                                        weeklyFocusGoalMinutes = uiState.preferences.weeklyFocusGoalMinutes,
                                         onNavigateToCheckIn = {
                                             actions.shell.onSelectDestination(WorkspaceDestination.CHECK_IN)
                                         },
@@ -279,7 +281,17 @@ fun WorkspaceScreen(
                                         allCheckIns = uiState.allCheckIns,
                                         heatmapCells = uiState.heatmapCells,
                                         recentRecords = uiState.recentCheckIns,
-                                        onSaveCheckIn = actions.insightsBackup.onSaveCheckIn
+                                        onSaveCheckIn = actions.insightsBackup.onSaveCheckIn,
+                                        focusSessions = uiState.focusSessions,
+                                        tasks = uiState.tasks,
+                                        todayFocusMinutes = uiState.todayStats.totalFocusMinutes,
+                                        weeklyFocusMinutes = uiState.weeklyFocusMinutes,
+                                        dailyFocusGoalMinutes = uiState.preferences.dailyFocusGoalMinutes,
+                                        weeklyFocusGoalMinutes = uiState.preferences.weeklyFocusGoalMinutes,
+                                        todayEpochDay = uiState.todayEpochDay,
+                                        onNavigateToFocusSpace = {
+                                            actions.shell.onSelectDestination(WorkspaceDestination.FOCUS_SPACE)
+                                        }
                                     )
                                 }
 

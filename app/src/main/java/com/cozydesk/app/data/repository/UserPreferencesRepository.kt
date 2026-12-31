@@ -18,6 +18,7 @@ import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.BackupPreferences
 import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
 import com.cozydesk.app.domain.model.LyricFontWeight
@@ -123,6 +124,10 @@ class UserPreferencesRepository(
 
         // PRD #7: 专注空间倒数日胶囊显隐开关
         val SHOW_FOCUS_COUNTDOWN_PILL = booleanPreferencesKey("show_focus_countdown_pill")
+
+        // PRD #3: 每日/每周专注目标（分钟）
+        val DAILY_FOCUS_GOAL_MINUTES = intPreferencesKey("daily_focus_goal_minutes")
+        val WEEKLY_FOCUS_GOAL_MINUTES = intPreferencesKey("weekly_focus_goal_minutes")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -208,7 +213,13 @@ class UserPreferencesRepository(
                 breakDuckVolumeRatio = breakDuckVolumeRatio,
                 autoStartBreakAfterFocus = prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] ?: false,
                 autoStartNextFocusAfterBreak = prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] ?: false,
-                showFocusCountdownPill = prefs[Keys.SHOW_FOCUS_COUNTDOWN_PILL] ?: true
+                showFocusCountdownPill = prefs[Keys.SHOW_FOCUS_COUNTDOWN_PILL] ?: true,
+                dailyFocusGoalMinutes = FocusGoalPolicy.clampDailyGoalMinutes(
+                    prefs[Keys.DAILY_FOCUS_GOAL_MINUTES] ?: FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES
+                ),
+                weeklyFocusGoalMinutes = FocusGoalPolicy.clampWeeklyGoalMinutes(
+                    prefs[Keys.WEEKLY_FOCUS_GOAL_MINUTES] ?: FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
+                )
             )
         }
 
@@ -566,6 +577,20 @@ class UserPreferencesRepository(
         dataStore.edit { it[Keys.SHOW_FOCUS_COUNTDOWN_PILL] = show }
     }
 
+    // --- PRD #3: 每日/每周专注目标 ---
+
+    suspend fun setDailyFocusGoalMinutes(minutes: Int) {
+        dataStore.edit {
+            it[Keys.DAILY_FOCUS_GOAL_MINUTES] = FocusGoalPolicy.clampDailyGoalMinutes(minutes)
+        }
+    }
+
+    suspend fun setWeeklyFocusGoalMinutes(minutes: Int) {
+        dataStore.edit {
+            it[Keys.WEEKLY_FOCUS_GOAL_MINUTES] = FocusGoalPolicy.clampWeeklyGoalMinutes(minutes)
+        }
+    }
+
     /**
      * 抓取当前全部非敏感可备份偏好快照（严格排除 Cookie、账号、壁纸与 SAF 授权目录）。
      */
@@ -626,6 +651,8 @@ class UserPreferencesRepository(
             prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] = safe.autoStartBreakAfterFocus
             prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] = safe.autoStartNextFocusAfterBreak
             prefs[Keys.SHOW_FOCUS_COUNTDOWN_PILL] = safe.showFocusCountdownPill
+            prefs[Keys.DAILY_FOCUS_GOAL_MINUTES] = safe.dailyFocusGoalMinutes
+            prefs[Keys.WEEKLY_FOCUS_GOAL_MINUTES] = safe.weeklyFocusGoalMinutes
         }
     }
 

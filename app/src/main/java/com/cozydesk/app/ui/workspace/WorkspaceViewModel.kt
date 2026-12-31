@@ -41,6 +41,7 @@ import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskCompanionUiState
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.DiagnosticsReport
+import com.cozydesk.app.domain.model.FocusSessionRecord
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.MusicPlayerState
@@ -247,6 +248,10 @@ class WorkspaceViewModel(
                 preferencesRepository.setEnableSoundAlert(enabled)
             override suspend fun setEnableVibration(enabled: Boolean) =
                 preferencesRepository.setEnableVibration(enabled)
+            override suspend fun setDailyFocusGoalMinutes(minutes: Int) =
+                preferencesRepository.setDailyFocusGoalMinutes(minutes)
+            override suspend fun setWeeklyFocusGoalMinutes(minutes: Int) =
+                preferencesRepository.setWeeklyFocusGoalMinutes(minutes)
         },
         onNotice = shellCoordinator::showNotice,
         onOpenFocusSpace = shellCoordinator::openFocusSpace,
@@ -427,6 +432,16 @@ class WorkspaceViewModel(
                 backupRepository.importBackupJson(rawJson = rawJson, mode = mode)
         },
         weeklyFocusMinutesFlow = focusSessionRepository.observeWeeklyFocusMinutes(),
+        focusSessionsFlow = focusSessionRepository.observeAllSessions().map { list ->
+            list.map {
+                FocusSessionRecord(
+                    taskId = it.taskId,
+                    mode = it.mode,
+                    durationSeconds = it.durationSeconds,
+                    completedAt = it.completedAt
+                )
+            }
+        },
         scope = viewModelScope,
         onNotice = shellCoordinator::showNotice,
         onPreferencesRestored = {
@@ -558,6 +573,7 @@ class WorkspaceViewModel(
             heatmapCells = insights.heatmapCells,
             recentCheckIns = insights.recentCheckIns,
             weeklyFocusMinutes = insights.weeklyFocusMinutes,
+            focusSessions = insights.focusSessions,
             isBackupBusy = backup.isBackupBusy,
             backupStatusMessage = backup.backupStatusMessage,
             bannerMessage = shell.bannerMessage,

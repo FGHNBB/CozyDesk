@@ -2,6 +2,7 @@ package com.cozydesk.app.ui.workspace.coordinator
 
 import androidx.compose.runtime.Immutable
 import com.cozydesk.app.data.repository.LocalCalendarClock
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
@@ -34,7 +35,9 @@ data class PomodoroActions(
     val onUpdateShortBreakMinutes: (Int) -> Unit,
     val onUpdateLongBreakMinutes: (Int) -> Unit,
     val onSetEnableSoundAlert: (Boolean) -> Unit,
-    val onSetEnableVibration: (Boolean) -> Unit
+    val onSetEnableVibration: (Boolean) -> Unit,
+    val onUpdateDailyFocusGoalMinutes: (Int) -> Unit = {},
+    val onUpdateWeeklyFocusGoalMinutes: (Int) -> Unit = {}
 )
 
 /**
@@ -122,6 +125,8 @@ interface FocusPreferencesPort {
     suspend fun setLongBreakMinutes(minutes: Int)
     suspend fun setEnableSoundAlert(enabled: Boolean)
     suspend fun setEnableVibration(enabled: Boolean)
+    suspend fun setDailyFocusGoalMinutes(minutes: Int) {}
+    suspend fun setWeeklyFocusGoalMinutes(minutes: Int) {}
 }
 
 /**
@@ -216,7 +221,9 @@ class FocusTaskCoordinator(
         onUpdateShortBreakMinutes = ::updateShortBreakMinutes,
         onUpdateLongBreakMinutes = ::updateLongBreakMinutes,
         onSetEnableSoundAlert = ::setEnableSoundAlert,
-        onSetEnableVibration = ::setEnableVibration
+        onSetEnableVibration = ::setEnableVibration,
+        onUpdateDailyFocusGoalMinutes = ::updateDailyFocusGoalMinutes,
+        onUpdateWeeklyFocusGoalMinutes = ::updateWeeklyFocusGoalMinutes
     )
 
     fun createTaskActions(): TaskActions = TaskActions(
@@ -291,6 +298,20 @@ class FocusTaskCoordinator(
     fun setEnableVibration(enabled: Boolean) {
         scope.launch {
             preferencesPort.setEnableVibration(enabled)
+        }
+    }
+
+    fun updateDailyFocusGoalMinutes(minutes: Int) {
+        val clamped = FocusGoalPolicy.clampDailyGoalMinutes(minutes)
+        scope.launch {
+            preferencesPort.setDailyFocusGoalMinutes(clamped)
+        }
+    }
+
+    fun updateWeeklyFocusGoalMinutes(minutes: Int) {
+        val clamped = FocusGoalPolicy.clampWeeklyGoalMinutes(minutes)
+        scope.launch {
+            preferencesPort.setWeeklyFocusGoalMinutes(clamped)
         }
     }
 

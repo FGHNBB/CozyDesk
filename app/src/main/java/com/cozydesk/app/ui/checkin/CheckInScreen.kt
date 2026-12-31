@@ -78,8 +78,11 @@ import androidx.compose.ui.unit.sp
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
+import com.cozydesk.app.domain.model.FocusGoalPolicy
+import com.cozydesk.app.domain.model.FocusSessionRecord
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.RecentCheckInRecord
+import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -111,12 +114,21 @@ fun CheckInScreen(
     heatmapCells: List<HeatmapCell>,
     recentRecords: List<RecentCheckInRecord>,
     onSaveCheckIn: (CheckInMood, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusSessions: List<FocusSessionRecord> = emptyList(),
+    tasks: List<StudyTask> = emptyList(),
+    todayFocusMinutes: Int = 0,
+    weeklyFocusMinutes: Int = 0,
+    dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
+    weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES,
+    todayEpochDay: Long = 0L,
+    onNavigateToFocusSpace: () -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
     val today = remember { LocalDate.now() }
-    val todayEpochDay = today.toEpochDay()
+    val safeTodayEpochDay = if (todayEpochDay > 0L) todayEpochDay else today.toEpochDay()
     val checkInByDay = remember(allCheckIns) { allCheckIns.associateBy { it.dateEpochDay } }
+    var selectedTab by remember { mutableStateOf(CheckInSubTab.CHECK_IN_HEATMAP) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -124,7 +136,7 @@ fun CheckInScreen(
     ) {
         DeskSurface(
             modifier = Modifier
-                .widthIn(max = 1040.dp)
+                .widthIn(max = if (selectedTab == CheckInSubTab.FOCUS_INSIGHTS) 1140.dp else 1040.dp)
                 .fillMaxSize(),
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
@@ -149,58 +161,77 @@ fun CheckInScreen(
                         isCompact = isCompactHeader
                     )
 
-                    // 1. 顶部三指标卡
-                    CheckInStatsRow(
-                        stats = stats,
-                        isCompact = isCompactMetrics
+                    // 顶部双视图分段切换（签到与热力图 / 专注洞察）
+                    CheckInSubTabSwitcher(
+                        selectedTab = selectedTab,
+                        onSelectTab = { selectedTab = it }
                     )
 
-                    // 2. 中部双栏（宽屏并排 / 分屏堆叠）
-                    if (isWide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
+                    if (selectedTab == CheckInSubTab.FOCUS_INSIGHTS) {
+                        FocusInsightsContent(
+                            sessions = focusSessions,
+                            tasks = tasks,
+                            todayEpochDay = safeTodayEpochDay,
+                            todayFocusMinutes = todayFocusMinutes,
+                            weeklyFocusMinutes = weeklyFocusMinutes,
+                            dailyFocusGoalMinutes = dailyFocusGoalMinutes,
+                            weeklyFocusGoalMinutes = weeklyFocusGoalMinutes,
+                            onNavigateToFocusSpace = onNavigateToFocusSpace
+                        )
+                    } else {
+                        // 1. 顶部三指标卡
+                        CheckInStatsRow(
+                            stats = stats,
+                            isCompact = isCompactMetrics
+                        )
+
+                        // 2. 中部双栏（宽屏并排 / 分屏堆叠）
+                        if (isWide) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                TodayCheckInCard(
+                                    todayCheckIn = todayCheckIn,
+                                    onSaveCheckIn = onSaveCheckIn,
+                                    modifier = Modifier.weight(1.05f)
+                                )
+                                MonthlyCheckInCalendarCard(
+                                    today = today,
+                                    todayEpochDay = safeTodayEpochDay,
+                                    checkInByDay = checkInByDay,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
                             TodayCheckInCard(
                                 todayCheckIn = todayCheckIn,
                                 onSaveCheckIn = onSaveCheckIn,
-                                modifier = Modifier.weight(1.05f)
+                                modifier = Modifier.fillMaxWidth()
                             )
                             MonthlyCheckInCalendarCard(
                                 today = today,
-                                todayEpochDay = todayEpochDay,
+                                todayEpochDay = safeTodayEpochDay,
                                 checkInByDay = checkInByDay,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    } else {
-                        TodayCheckInCard(
-                            todayCheckIn = todayCheckIn,
-                            onSaveCheckIn = onSaveCheckIn,
+
+                        // 3. 下部 365 天学习活跃热力图
+                        ActivityHeatmapCard(
+                            heatmapCells = heatmapCells,
+                            todayEpochDay = safeTodayEpochDay,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        MonthlyCheckInCalendarCard(
-                            today = today,
-                            todayEpochDay = todayEpochDay,
-                            checkInByDay = checkInByDay,
+
+                        // 4. 底部近期打卡心得
+                        RecentCheckInRecordsCard(
+                            records = recentRecords.take(10),
+                            todayEpochDay = safeTodayEpochDay,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-
-                    // 3. 下部 365 天学习活跃热力图
-                    ActivityHeatmapCard(
-                        heatmapCells = heatmapCells,
-                        todayEpochDay = todayEpochDay,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // 4. 底部近期打卡心得
-                    RecentCheckInRecordsCard(
-                        records = recentRecords.take(10),
-                        todayEpochDay = todayEpochDay,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }

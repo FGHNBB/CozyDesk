@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseUiState
@@ -175,6 +176,33 @@ fun SettingsFullView(
                         maxMinutes = 90,
                         step = 5,
                         onValueChange = pomodoroActions.onUpdateLongBreakMinutes
+                    )
+                }
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // 1.5 PRD #3: 每日/每周专注时长目标
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "专注时长目标",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = deskColors.primaryAccent
+                    )
+                    SettingsDurationStepperRow(
+                        label = "每日专注目标",
+                        minutes = preferences.dailyFocusGoalMinutes,
+                        minMinutes = FocusGoalPolicy.MIN_DAILY_GOAL_MINUTES,
+                        maxMinutes = FocusGoalPolicy.MAX_DAILY_GOAL_MINUTES,
+                        step = FocusGoalPolicy.DAILY_STEP_MINUTES,
+                        onValueChange = pomodoroActions.onUpdateDailyFocusGoalMinutes
+                    )
+                    SettingsDurationStepperRow(
+                        label = "每周专注目标",
+                        minutes = preferences.weeklyFocusGoalMinutes,
+                        minMinutes = FocusGoalPolicy.MIN_WEEKLY_GOAL_MINUTES,
+                        maxMinutes = FocusGoalPolicy.MAX_WEEKLY_GOAL_MINUTES,
+                        step = FocusGoalPolicy.WEEKLY_STEP_MINUTES,
+                        onValueChange = pomodoroActions.onUpdateWeeklyFocusGoalMinutes
                     )
                 }
 

@@ -20,6 +20,7 @@ import com.cozydesk.app.domain.model.BackupTask
 import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
 import com.cozydesk.app.domain.model.LyricFontWeight
@@ -120,7 +121,9 @@ object BackupCodec {
             breakDuckVolumeRatio = BreakAudioBehavior.sanitizeDuckVolumeRatio(backup.breakDuckVolumeRatio),
             autoStartBreakAfterFocus = backup.autoStartBreakAfterFocus,
             autoStartNextFocusAfterBreak = backup.autoStartNextFocusAfterBreak,
-            showFocusCountdownPill = backup.showFocusCountdownPill
+            showFocusCountdownPill = backup.showFocusCountdownPill,
+            dailyFocusGoalMinutes = FocusGoalPolicy.clampDailyGoalMinutes(backup.dailyFocusGoalMinutes),
+            weeklyFocusGoalMinutes = FocusGoalPolicy.clampWeeklyGoalMinutes(backup.weeklyFocusGoalMinutes)
         )
     }
 
@@ -165,7 +168,9 @@ object BackupCodec {
                 breakDuckVolumeRatio = prefs.breakDuckVolumeRatio,
                 autoStartBreakAfterFocus = prefs.autoStartBreakAfterFocus,
                 autoStartNextFocusAfterBreak = prefs.autoStartNextFocusAfterBreak,
-                showFocusCountdownPill = prefs.showFocusCountdownPill
+                showFocusCountdownPill = prefs.showFocusCountdownPill,
+                dailyFocusGoalMinutes = prefs.dailyFocusGoalMinutes,
+                weeklyFocusGoalMinutes = prefs.weeklyFocusGoalMinutes
             )
         )
     }

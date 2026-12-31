@@ -68,10 +68,13 @@ import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.CountdownCalculator
 import com.cozydesk.app.domain.model.CountdownEvent
 import com.cozydesk.app.domain.model.DailyCheckIn
+import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.ui.checkin.FocusGoalLinearItem
+import com.cozydesk.app.ui.checkin.FocusGoalMiniRing
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
@@ -107,7 +110,9 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     countdownEvents: List<CountdownEvent> = emptyList(),
     todayEpochDay: Long = 0L,
-    onOpenCountdownManager: () -> Unit = {}
+    onOpenCountdownManager: () -> Unit = {},
+    dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
+    weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
 ) {
     val deskColors = CozyDeskTheme.colors
 
@@ -152,6 +157,16 @@ fun DashboardScreen(
                         completedTasksCount = completedTasksCount,
                         isWide = isWide,
                         isMedium = isMedium
+                    )
+
+                    // 2.2 PRD #3: 温柔每日 / 每周专注目标进度
+                    DashboardFocusGoalCard(
+                        todayFocusMinutes = todayStats.totalFocusMinutes,
+                        weeklyFocusMinutes = weeklyFocusMinutes,
+                        dailyGoalMinutes = dailyFocusGoalMinutes,
+                        weeklyGoalMinutes = weeklyFocusGoalMinutes,
+                        isWide = isWide,
+                        onOpenInsights = onNavigateToCheckIn
                     )
 
                     // 2.5 备考 / 重要节点倒数日卡片（最多展示 3 个近期节点，点击打开管理弹窗）
@@ -838,7 +853,9 @@ private fun DashboardQuickPomodoroCard(
     modifier: Modifier = Modifier,
     countdownEvents: List<CountdownEvent> = emptyList(),
     todayEpochDay: Long = 0L,
-    onOpenCountdownManager: () -> Unit = {}
+    onOpenCountdownManager: () -> Unit = {},
+    dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
+    weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
 ) {
     val deskColors = CozyDeskTheme.colors
     val modeAccent = if (pomodoroState.mode.isBreak) {
@@ -1055,6 +1072,119 @@ private fun DashboardQuickPomodoroCard(
                             color = deskColors.textPrimary
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardFocusGoalCard(
+    todayFocusMinutes: Int,
+    weeklyFocusMinutes: Int,
+    dailyGoalMinutes: Int,
+    weeklyGoalMinutes: Int,
+    isWide: Boolean,
+    onOpenInsights: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    val dailyProgress = remember(todayFocusMinutes, dailyGoalMinutes) {
+        FocusGoalPolicy.computeProgress(todayFocusMinutes, dailyGoalMinutes, isDaily = true)
+    }
+    val weeklyProgress = remember(weeklyFocusMinutes, weeklyGoalMinutes) {
+        FocusGoalPolicy.computeProgress(weeklyFocusMinutes, weeklyGoalMinutes, isDaily = false)
+    }
+
+    Surface(
+        onClick = onOpenInsights,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Timer,
+                    contentDescription = null,
+                    tint = deskColors.primaryAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "专注目标进度",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = deskColors.textPrimary
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "查看专注洞察 →",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = deskColors.primaryAccent
+                )
+            }
+
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FocusGoalMiniRing(
+                            progress = dailyProgress,
+                            accent = deskColors.primaryAccent,
+                            size = 44.dp
+                        )
+                        FocusGoalLinearItem(
+                            label = "今日专注目标",
+                            progress = dailyProgress,
+                            baseAccent = deskColors.primaryAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FocusGoalMiniRing(
+                            progress = weeklyProgress,
+                            accent = deskColors.secondaryAccent,
+                            size = 44.dp
+                        )
+                        FocusGoalLinearItem(
+                            label = "本周专注目标",
+                            progress = weeklyProgress,
+                            baseAccent = deskColors.secondaryAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FocusGoalLinearItem(
+                        label = "今日专注目标",
+                        progress = dailyProgress,
+                        baseAccent = deskColors.primaryAccent
+                    )
+                    FocusGoalLinearItem(
+                        label = "本周专注目标",
+                        progress = weeklyProgress,
+                        baseAccent = deskColors.secondaryAccent
+                    )
                 }
             }
         }
