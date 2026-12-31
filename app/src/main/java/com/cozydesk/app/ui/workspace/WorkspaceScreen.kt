@@ -253,6 +253,8 @@ fun WorkspaceScreen(
                                         onOpenCountdownManager = actions.companion.onOpenCountdownManager,
                                         dailyFocusGoalMinutes = uiState.preferences.dailyFocusGoalMinutes,
                                         weeklyFocusGoalMinutes = uiState.preferences.weeklyFocusGoalMinutes,
+                                        onUpdateDailyFocusGoalMinutes = actions.pomodoro.onUpdateDailyFocusGoalMinutes,
+                                        onUpdateWeeklyFocusGoalMinutes = actions.pomodoro.onUpdateWeeklyFocusGoalMinutes,
                                         onNavigateToCheckIn = {
                                             actions.shell.onSelectDestination(WorkspaceDestination.CHECK_IN)
                                         },
@@ -307,7 +309,9 @@ fun WorkspaceScreen(
                                         todayEpochDay = uiState.todayEpochDay,
                                         onNavigateToFocusSpace = {
                                             actions.shell.onSelectDestination(WorkspaceDestination.FOCUS_SPACE)
-                                        }
+                                        },
+                                        onUpdateDailyFocusGoalMinutes = actions.pomodoro.onUpdateDailyFocusGoalMinutes,
+                                        onUpdateWeeklyFocusGoalMinutes = actions.pomodoro.onUpdateWeeklyFocusGoalMinutes
                                     )
                                 }
 

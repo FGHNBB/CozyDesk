@@ -23,24 +23,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,6 +80,7 @@ import com.cozydesk.app.domain.model.InsightsSessionFilter
 import com.cozydesk.app.domain.model.InsightsTimeRange
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.SubjectDistributionSlice
+import com.cozydesk.app.ui.components.DeskDialog
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -172,11 +180,14 @@ internal fun FocusInsightsContent(
     dailyFocusGoalMinutes: Int,
     weeklyFocusGoalMinutes: Int,
     onNavigateToFocusSpace: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onUpdateDailyFocusGoalMinutes: (Int) -> Unit = {},
+    onUpdateWeeklyFocusGoalMinutes: (Int) -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
     var selectedRange by remember { mutableStateOf(InsightsTimeRange.LAST_7_DAYS) }
     var selectedFilter by remember { mutableStateOf(InsightsSessionFilter.ALL) }
+    var showGoalEditDialog by remember { mutableStateOf(false) }
 
     val safeToday = if (todayEpochDay > 0L) todayEpochDay else LocalDate.now().toEpochDay()
     val tasksById = remember(tasks) { tasks.associateBy { it.id } }
@@ -251,6 +262,7 @@ internal fun FocusInsightsContent(
             FocusInsightsGoalsCard(
                 dailyProgress = dailyGoalProgress,
                 weeklyProgress = weeklyGoalProgress,
+                onEditGoals = { showGoalEditDialog = true },
                 modifier = Modifier.fillMaxWidth()
             )
             FocusInsightsEmptyCard(
@@ -278,6 +290,7 @@ internal fun FocusInsightsContent(
                                     snapshot = snapshot,
                                     dailyProgress = dailyGoalProgress,
                                     weeklyProgress = weeklyGoalProgress,
+                                    onEditGoals = { showGoalEditDialog = true },
                                     modifier = Modifier.weight(1f)
                                 )
                                 DailyFocusTrendCard(
@@ -312,6 +325,7 @@ internal fun FocusInsightsContent(
                                 snapshot = snapshot,
                                 dailyProgress = dailyGoalProgress,
                                 weeklyProgress = weeklyGoalProgress,
+                                onEditGoals = { showGoalEditDialog = true },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             DailyFocusTrendCard(
@@ -345,6 +359,7 @@ internal fun FocusInsightsContent(
                                 snapshot = snapshot,
                                 dailyProgress = dailyGoalProgress,
                                 weeklyProgress = weeklyGoalProgress,
+                                onEditGoals = { showGoalEditDialog = true },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             DailyFocusTrendCard(
@@ -367,6 +382,19 @@ internal fun FocusInsightsContent(
                 }
             }
         }
+    }
+
+    if (showGoalEditDialog) {
+        FocusGoalEditDialog(
+            initialDailyMinutes = dailyFocusGoalMinutes,
+            initialWeeklyMinutes = weeklyFocusGoalMinutes,
+            onConfirm = { newDaily, newWeekly ->
+                onUpdateDailyFocusGoalMinutes(newDaily)
+                onUpdateWeeklyFocusGoalMinutes(newWeekly)
+                showGoalEditDialog = false
+            },
+            onDismiss = { showGoalEditDialog = false }
+        )
     }
 }
 
@@ -404,6 +432,7 @@ private fun InsightsSummaryAndGoalsCard(
     snapshot: FocusInsightsSnapshot,
     dailyProgress: FocusGoalProgress,
     weeklyProgress: FocusGoalProgress,
+    onEditGoals: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -487,6 +516,18 @@ private fun InsightsSummaryAndGoalsCard(
 
             // 温柔的每日 & 每周目标进度条
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "专注目标进度",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = deskColors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    FocusGoalEditPill(onClick = onEditGoals)
+                }
                 FocusGoalLinearItem(
                     label = "今日专注目标",
                     progress = dailyProgress,
@@ -557,6 +598,7 @@ private fun InsightsMiniStat(
 private fun FocusInsightsGoalsCard(
     dailyProgress: FocusGoalProgress,
     weeklyProgress: FocusGoalProgress,
+    onEditGoals: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -573,6 +615,7 @@ private fun FocusInsightsGoalsCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -587,6 +630,8 @@ private fun FocusInsightsGoalsCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = deskColors.textPrimary
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                FocusGoalEditPill(onClick = onEditGoals)
             }
             FocusGoalLinearItem(
                 label = "今日专注目标",
@@ -598,6 +643,256 @@ private fun FocusInsightsGoalsCard(
                 progress = weeklyProgress,
                 baseAccent = deskColors.secondaryAccent
             )
+        }
+    }
+}
+
+/**
+ * 轻量「调整目标」胶囊按钮（工作台总览与专注洞察共用）。
+ */
+@Composable
+fun FocusGoalEditPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val deskColors = CozyDeskTheme.colors
+    Row(
+        modifier = modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(deskColors.primaryAccent.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Edit,
+            contentDescription = "调整专注目标",
+            tint = deskColors.primaryAccent,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = "调整目标",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = deskColors.primaryAccent
+        )
+    }
+}
+
+/**
+ * 每日 / 每周专注时长目标快捷调整弹窗（统一经 DeskDialog 渲染窗后模糊与零阴影）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FocusGoalEditDialog(
+    initialDailyMinutes: Int,
+    initialWeeklyMinutes: Int,
+    onConfirm: (dailyMinutes: Int, weeklyMinutes: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    var dailyMinutes by remember(initialDailyMinutes) {
+        mutableIntStateOf(FocusGoalPolicy.clampDailyGoalMinutes(initialDailyMinutes))
+    }
+    var weeklyMinutes by remember(initialWeeklyMinutes) {
+        mutableIntStateOf(FocusGoalPolicy.clampWeeklyGoalMinutes(initialWeeklyMinutes))
+    }
+
+    val dailyPresets = remember { listOf(60, 90, 120, 180, 240) }
+    val weeklyPresets = remember { listOf(300, 600, 900, 1200, 1800) }
+
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null,
+                    tint = deskColors.primaryAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "调整专注目标",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = deskColors.textPrimary
+                )
+            }
+
+            FocusGoalStepperBlock(
+                title = "每日专注目标",
+                minutes = dailyMinutes,
+                minMinutes = FocusGoalPolicy.MIN_DAILY_GOAL_MINUTES,
+                maxMinutes = FocusGoalPolicy.MAX_DAILY_GOAL_MINUTES,
+                stepMinutes = FocusGoalPolicy.DAILY_STEP_MINUTES,
+                presets = dailyPresets,
+                accent = deskColors.primaryAccent,
+                onChange = { dailyMinutes = FocusGoalPolicy.clampDailyGoalMinutes(it) }
+            )
+
+            HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.6f))
+
+            FocusGoalStepperBlock(
+                title = "每周专注目标",
+                minutes = weeklyMinutes,
+                minMinutes = FocusGoalPolicy.MIN_WEEKLY_GOAL_MINUTES,
+                maxMinutes = FocusGoalPolicy.MAX_WEEKLY_GOAL_MINUTES,
+                stepMinutes = FocusGoalPolicy.WEEKLY_STEP_MINUTES,
+                presets = weeklyPresets,
+                accent = deskColors.secondaryAccent,
+                onChange = { weeklyMinutes = FocusGoalPolicy.clampWeeklyGoalMinutes(it) }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, deskColors.cardBorder)
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = deskColors.textSecondary
+                    )
+                }
+                Button(
+                    onClick = { onConfirm(dailyMinutes, weeklyMinutes) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = deskColors.primaryAccent,
+                        contentColor = deskColors.onPrimaryAccent
+                    )
+                ) {
+                    Text(
+                        text = "保存目标",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusGoalStepperBlock(
+    title: String,
+    minutes: Int,
+    minMinutes: Int,
+    maxMinutes: Int,
+    stepMinutes: Int,
+    presets: List<Int>,
+    accent: Color,
+    onChange: (Int) -> Unit
+) {
+    val deskColors = CozyDeskTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = deskColors.textPrimary
+                )
+                Text(
+                    text = "$minutes 分钟（${FocusInsightsAnalytics.formatMinutesCompact(minutes)}）",
+                    style = TabularNumberTextStyle.copy(fontSize = 12.sp),
+                    color = accent
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val canDecrease = minutes > minMinutes
+                val canIncrease = minutes < maxMinutes
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(deskColors.trackInactive.copy(alpha = if (canDecrease) 0.72f else 0.3f))
+                        .clickable(enabled = canDecrease) { onChange(minutes - stepMinutes) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "减少 $stepMinutes 分钟",
+                        tint = if (canDecrease) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = "${stepMinutes}m",
+                    style = TabularNumberTextStyle.copy(fontSize = 11.sp),
+                    color = deskColors.textSecondary
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(deskColors.trackInactive.copy(alpha = if (canIncrease) 0.72f else 0.3f))
+                        .clickable(enabled = canIncrease) { onChange(minutes + stepMinutes) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "增加 $stepMinutes 分钟",
+                        tint = if (canIncrease) deskColors.textPrimary else deskColors.textSecondary.copy(alpha = 0.4f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            presets.forEach { preset ->
+                val selected = minutes == preset
+                Box(
+                    modifier = Modifier
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (selected) accent.copy(alpha = 0.18f)
+                            else deskColors.trackInactive.copy(alpha = 0.48f)
+                        )
+                        .clickable { onChange(preset) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = FocusInsightsAnalytics.formatMinutesCompact(preset),
+                        style = TabularNumberTextStyle.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (selected) accent else deskColors.textSecondary
+                    )
+                }
+            }
         }
     }
 }

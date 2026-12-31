@@ -50,7 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,8 @@ import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.ui.checkin.FocusGoalEditDialog
+import com.cozydesk.app.ui.checkin.FocusGoalEditPill
 import com.cozydesk.app.ui.checkin.FocusGoalLinearItem
 import com.cozydesk.app.ui.checkin.FocusGoalMiniRing
 import com.cozydesk.app.ui.components.DeskSurface
@@ -112,9 +116,12 @@ fun DashboardScreen(
     todayEpochDay: Long = 0L,
     onOpenCountdownManager: () -> Unit = {},
     dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
-    weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
+    weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES,
+    onUpdateDailyFocusGoalMinutes: (Int) -> Unit = {},
+    onUpdateWeeklyFocusGoalMinutes: (Int) -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
+    var showGoalEditDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -166,7 +173,8 @@ fun DashboardScreen(
                         dailyGoalMinutes = dailyFocusGoalMinutes,
                         weeklyGoalMinutes = weeklyFocusGoalMinutes,
                         isWide = isWide,
-                        onOpenInsights = onNavigateToCheckIn
+                        onOpenInsights = onNavigateToCheckIn,
+                        onEditGoals = { showGoalEditDialog = true }
                     )
 
                     // 2.5 备考 / 重要节点倒数日卡片（最多展示 3 个近期节点，点击打开管理弹窗）
@@ -219,6 +227,18 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+    if (showGoalEditDialog) {
+        FocusGoalEditDialog(
+            initialDailyMinutes = dailyFocusGoalMinutes,
+            initialWeeklyMinutes = weeklyFocusGoalMinutes,
+            onConfirm = { newDaily, newWeekly ->
+                onUpdateDailyFocusGoalMinutes(newDaily)
+                onUpdateWeeklyFocusGoalMinutes(newWeekly)
+                showGoalEditDialog = false
+            },
+            onDismiss = { showGoalEditDialog = false }
+        )
     }
 }
 
@@ -1085,7 +1105,8 @@ private fun DashboardFocusGoalCard(
     dailyGoalMinutes: Int,
     weeklyGoalMinutes: Int,
     isWide: Boolean,
-    onOpenInsights: () -> Unit
+    onOpenInsights: () -> Unit,
+    onEditGoals: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
     val dailyProgress = remember(todayFocusMinutes, dailyGoalMinutes) {
@@ -1125,6 +1146,7 @@ private fun DashboardFocusGoalCard(
                     color = deskColors.textPrimary
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                FocusGoalEditPill(onClick = onEditGoals)
                 Text(
                     text = "查看专注洞察 →",
                     style = MaterialTheme.typography.labelMedium,

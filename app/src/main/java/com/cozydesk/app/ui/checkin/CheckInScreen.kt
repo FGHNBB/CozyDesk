@@ -122,7 +122,9 @@ fun CheckInScreen(
     dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
     weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES,
     todayEpochDay: Long = 0L,
-    onNavigateToFocusSpace: () -> Unit = {}
+    onNavigateToFocusSpace: () -> Unit = {},
+    onUpdateDailyFocusGoalMinutes: (Int) -> Unit = {},
+    onUpdateWeeklyFocusGoalMinutes: (Int) -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
     val today = remember { LocalDate.now() }
@@ -176,7 +178,9 @@ fun CheckInScreen(
                             weeklyFocusMinutes = weeklyFocusMinutes,
                             dailyFocusGoalMinutes = dailyFocusGoalMinutes,
                             weeklyFocusGoalMinutes = weeklyFocusGoalMinutes,
-                            onNavigateToFocusSpace = onNavigateToFocusSpace
+                            onNavigateToFocusSpace = onNavigateToFocusSpace,
+                            onUpdateDailyFocusGoalMinutes = onUpdateDailyFocusGoalMinutes,
+                            onUpdateWeeklyFocusGoalMinutes = onUpdateWeeklyFocusGoalMinutes
                         )
                     } else {
                         // 1. 顶部三指标卡
