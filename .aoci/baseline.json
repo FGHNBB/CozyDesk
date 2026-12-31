@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-28T11:43:22Z",
-  "updated_at": "2026-12-31T13:09:40Z",
+  "updated_at": "2026-12-31T13:19:56Z",
   "files": {
     ".agents/plugins/aoci/mcp_config.json": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "80b8a40f191eb38f710bdd34f8d81564fadf19f0b3b9dd5377014b05e8b136ce",
-      "size": 101735,
-      "normalized_sha256": "80b8a40f191eb38f710bdd34f8d81564fadf19f0b3b9dd5377014b05e8b136ce"
+      "sha256": "fad4c730ac4b077e428e7dfbf88a1e9ed43ef6cdd55dc1dbcf0bb59cb97f8d18",
+      "size": 101807,
+      "normalized_sha256": "fad4c730ac4b077e428e7dfbf88a1e9ed43ef6cdd55dc1dbcf0bb59cb97f8d18"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -671,9 +671,9 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/FocusCompanionPanel.kt": {
       "role": "index",
-      "sha256": "33596c28ed5ff9da911f3d9e90510a7d993578e47f434dbf6fe30426fb00e912",
-      "size": 39463,
-      "normalized_sha256": "33596c28ed5ff9da911f3d9e90510a7d993578e47f434dbf6fe30426fb00e912"
+      "sha256": "09c9d62db94d296bb530749bd7570bae1e91dee8122c441747f734c466453da1",
+      "size": 41083,
+      "normalized_sha256": "09c9d62db94d296bb530749bd7570bae1e91dee8122c441747f734c466453da1"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/MusicPlayerSection.kt": {
       "role": "index",
