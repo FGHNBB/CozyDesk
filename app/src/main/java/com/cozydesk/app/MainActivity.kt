@@ -36,7 +36,7 @@ import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.components.rememberDeskMotionConfig
 import com.cozydesk.app.ui.theme.CozyDeskTheme
-import com.cozydesk.app.ui.workspace.WorkspaceActions
+import com.cozydesk.app.ui.workspace.PlatformActionHooks
 import com.cozydesk.app.ui.workspace.WorkspaceScreen
 import com.cozydesk.app.ui.workspace.WorkspaceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -254,89 +254,17 @@ class MainActivity : ComponentActivity() {
                 backupExportLauncher,
                 backupImportLauncher
             ) {
-                WorkspaceActions(
-                    // 导航与布局
-                    onSelectDestination = viewModel::selectDestination,
-                    onToggleNavRail = viewModel::toggleNavRail,
-                    onToggleMusicDrawer = viewModel::toggleMusicDrawer,
-                    onToggleQuickPlanner = viewModel::toggleQuickPlanner,
-                    onEnterPureFullscreen = viewModel::enterPureFullscreen,
-                    onExitPureFullscreen = viewModel::exitPureFullscreen,
-                    // 主题、场景、自定义壁纸、屏幕与提示
-                    onToggleTheme = viewModel::toggleThemeMode,
-                    onSelectScene = viewModel::selectScene,
-                    onPickCustomWallpaper = ::launchWallpaperPicker,
-                    onClearCustomWallpaper = viewModel::clearCustomWallpaper,
-                    onCustomWallpaperScrimChange = viewModel::setCustomWallpaperScrimAlpha,
-                    onCustomWallpaperDarkThemeChange = viewModel::setCustomWallpaperUseDarkTheme,
-                    onSetStaticBackgroundPowerSave = viewModel::setStaticBackgroundPowerSave,
-                    onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
-                    onDismissNotice = viewModel::dismissNotice,
-                    // 番茄钟与正计时
-                    onSelectPomodoroMode = viewModel::selectPomodoroMode,
-                    onTogglePomodoroStartPause = ::handlePomodoroToggleStartPause,
-                    onResetPomodoro = viewModel::resetPomodoro,
-                    onSkipPomodoroPhase = viewModel::skipPomodoroPhase,
-                    onFinishStopwatchAndRecord = viewModel::finishStopwatchAndRecord,
-                    onSetQuickTimerDuration = viewModel::setQuickTimerDuration,
-                    // 待办计划
-                    onAddTask = viewModel::addTask,
-                    onUpdateTask = viewModel::updateTask,
-                    onToggleTaskCompleted = viewModel::toggleTaskCompleted,
-                    onDeleteTask = viewModel::deleteTask,
-                    onClearCompletedTasks = viewModel::clearCompletedTasks,
-                    onSelectActiveTask = viewModel::setActiveFocusTask,
-                    onFocusTaskAndOpenSpace = viewModel::focusTaskAndOpenSpace,
-                    // 工作台设置
-                    onUpdateFocusMinutes = viewModel::updateFocusMinutes,
-                    onUpdateShortBreakMinutes = viewModel::updateShortBreakMinutes,
-                    onUpdateLongBreakMinutes = viewModel::updateLongBreakMinutes,
-                    onSetEnableSoundAlert = viewModel::setEnableSoundAlert,
-                    onSetEnableVibration = viewModel::setEnableVibration,
-                    onRescanFolders = viewModel::rescanFolders,
-                    onRemoveFolder = viewModel::removeFolder,
-                    // 专注音乐台
-                    onSelectMusicSource = viewModel::selectMusicSource,
-                    onUpdateDefaultMusicSource = viewModel::updateDefaultMusicSource,
-                    onImportMusicFolder = ::launchFolderPicker,
-                    onImportSingleMusicFiles = ::launchSingleAudioPicker,
-                    onSelectFolderFilter = viewModel::selectFolderFilter,
-                    onPlayTrack = viewModel::playTrack,
-                    onDeleteLocalTrack = viewModel::deleteLocalTrack,
-                    onToggleMusicPlayPause = viewModel::toggleMusicPlayPause,
-                    onSeekMusic = viewModel::seekMusic,
-                    onSkipMusicNext = viewModel::skipMusicNext,
-                    onSkipMusicPrevious = viewModel::skipMusicPrevious,
-                    onCycleRepeatMode = viewModel::cycleRepeatMode,
-                    onMusicVolumeChange = viewModel::setMusicVolume,
-                    // 自然白噪音混音器
-                    onToggleWhiteNoise = viewModel::toggleWhiteNoise,
-                    onWhiteNoiseVolumeChange = viewModel::setWhiteNoiseVolume,
-                    onWhiteNoiseMasterVolumeChange = viewModel::setWhiteNoiseMasterVolume,
-                    onToggleAllWhiteNoise = viewModel::toggleAllWhiteNoise,
-                    onSelectWhiteNoisePreset = viewModel::selectWhiteNoisePreset,
-                    onSaveWhiteNoisePreset = viewModel::saveWhiteNoisePreset,
-                    onClearWhiteNoisePreset = viewModel::clearWhiteNoisePreset,
-                    // 网易云音乐直连
-                    onOpenNeteaseQrLogin = viewModel::openNeteaseQrLogin,
-                    onDismissNeteaseQrLogin = viewModel::dismissNeteaseQrLogin,
-                    onStopNeteaseQrPolling = viewModel::stopNeteaseQrPolling,
-                    onRefreshNeteaseQrLogin = viewModel::refreshNeteaseQrLogin,
-                    onSelectNeteasePlaylist = viewModel::selectNeteasePlaylist,
-                    onRefreshNeteasePlaylists = viewModel::refreshNeteasePlaylists,
-                    onPlayNeteaseTrack = viewModel::playNeteaseTrack,
-                    onApplyNeteasePublicUid = viewModel::applyNeteasePublicUid,
-                    onApplyNeteaseManualCookie = viewModel::applyNeteaseManualCookie,
-                    onLogoutNetease = viewModel::logoutNetease,
-                    onUpdateNeteaseQuality = viewModel::updateNeteaseQuality,
-                    onSetSkipVipPreview = viewModel::setSkipVipPreview,
-                    onUpdateLyricStyle = viewModel::updateLyricStyle,
-                    // 签到打卡、本地备份与脱敏诊断
-                    onSaveCheckIn = viewModel::saveDailyCheckIn,
-                    onExportBackupJson = ::launchBackupExport,
-                    onImportBackupJson = ::launchBackupImport,
-                    onCopyDiagnostics = ::handleCopyDiagnostics,
-                    onOpenGitHubBugIssue = ::handleOpenGitHubBugIssue
+                viewModel.createActions(
+                    PlatformActionHooks(
+                        onPickCustomWallpaper = ::launchWallpaperPicker,
+                        onTogglePomodoroStartPause = ::handlePomodoroToggleStartPause,
+                        onImportMusicFolder = ::launchFolderPicker,
+                        onImportSingleMusicFiles = ::launchSingleAudioPicker,
+                        onExportBackupJson = ::launchBackupExport,
+                        onImportBackupJson = ::launchBackupImport,
+                        onCopyDiagnostics = ::handleCopyDiagnostics,
+                        onOpenGitHubBugIssue = ::handleOpenGitHubBugIssue
+                    )
                 )
             }
 

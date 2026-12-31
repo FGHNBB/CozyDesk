@@ -82,7 +82,7 @@ fun WorkspaceScreen(
     LaunchedEffect(bannerMessage) {
         if (bannerMessage != null) {
             delay(3_400L)
-            actions.onDismissNotice()
+            actions.shell.onDismissNotice()
         }
     }
     LaunchedEffect(uiState.isPureFullscreen, uiState.destination) {
@@ -139,8 +139,8 @@ fun WorkspaceScreen(
                     isCollapsed = effectiveNavRailCollapsed,
                     todayStats = uiState.todayStats,
                     activeTaskCount = uiState.activeTasks.size,
-                    onSelectDestination = actions.onSelectDestination,
-                    onToggleCollapse = actions.onToggleNavRail
+                    onSelectDestination = actions.shell.onSelectDestination,
+                    onToggleCollapse = actions.shell.onToggleNavRail
                 )
 
                 // 中央主工作区：顶部 3 胶囊悬浮栏 + 一级页面内容
@@ -159,14 +159,14 @@ fun WorkspaceScreen(
                         isQuickPlannerOpen = uiState.isQuickPlannerOverlayOpen,
                         isKeepScreenOn = uiState.isKeepScreenOn,
                         activeTaskCount = uiState.activeTasks.size,
-                        onSelectScene = actions.onSelectScene,
-                        onPickCustomWallpaper = actions.onPickCustomWallpaper,
-                        onCustomWallpaperScrimChange = actions.onCustomWallpaperScrimChange,
-                        onCustomWallpaperDarkThemeChange = actions.onCustomWallpaperDarkThemeChange,
-                        onSelectPomodoroMode = actions.onSelectPomodoroMode,
-                        onToggleMusicDrawer = actions.onToggleMusicDrawer,
-                        onToggleQuickPlanner = actions.onToggleQuickPlanner,
-                        onToggleKeepScreenOn = actions.onToggleKeepScreenOn
+                        onSelectScene = actions.shell.onSelectScene,
+                        onPickCustomWallpaper = actions.shell.onPickCustomWallpaper,
+                        onCustomWallpaperScrimChange = actions.shell.onCustomWallpaperScrimChange,
+                        onCustomWallpaperDarkThemeChange = actions.shell.onCustomWallpaperDarkThemeChange,
+                        onSelectPomodoroMode = actions.pomodoro.onSelectPomodoroMode,
+                        onToggleMusicDrawer = actions.shell.onToggleMusicDrawer,
+                        onToggleQuickPlanner = actions.shell.onToggleQuickPlanner,
+                        onToggleKeepScreenOn = actions.shell.onToggleKeepScreenOn
                     )
 
                     Spacer(modifier = Modifier.height(if (isCompactWindow) 8.dp else 12.dp))
@@ -195,13 +195,9 @@ fun WorkspaceScreen(
                                             todayStats = uiState.todayStats,
                                             activeTasks = uiState.activeTasks,
                                             compactLayout = isCompactWindow,
-                                            onToggleStartPause = actions.onTogglePomodoroStartPause,
-                                            onReset = actions.onResetPomodoro,
-                                            onSkipPhase = actions.onSkipPomodoroPhase,
-                                            onFinishStopwatchAndRecord = actions.onFinishStopwatchAndRecord,
-                                            onSetQuickDuration = actions.onSetQuickTimerDuration,
-                                            onSelectActiveTask = actions.onSelectActiveTask,
-                                            onEnterPureFullscreen = actions.onEnterPureFullscreen
+                                            pomodoroActions = actions.pomodoro,
+                                            taskActions = actions.tasks,
+                                            onEnterPureFullscreen = actions.shell.onEnterPureFullscreen
                                         )
                                     }
                                 }
@@ -217,18 +213,18 @@ fun WorkspaceScreen(
                                         pomodoroState = uiState.pomodoro,
                                         activeFocusTask = uiState.activeFocusTask,
                                         onNavigateToCheckIn = {
-                                            actions.onSelectDestination(WorkspaceDestination.CHECK_IN)
+                                            actions.shell.onSelectDestination(WorkspaceDestination.CHECK_IN)
                                         },
                                         onNavigateToFocusSpace = {
-                                            actions.onSelectDestination(WorkspaceDestination.FOCUS_SPACE)
+                                            actions.shell.onSelectDestination(WorkspaceDestination.FOCUS_SPACE)
                                         },
                                         onNavigateToPlanner = {
-                                            actions.onSelectDestination(WorkspaceDestination.PLANNER)
+                                            actions.shell.onSelectDestination(WorkspaceDestination.PLANNER)
                                         },
-                                        onToggleTaskCompleted = actions.onToggleTaskCompleted,
-                                        onFocusTaskAndOpenSpace = actions.onFocusTaskAndOpenSpace,
-                                        onToggleTimerStartPause = actions.onTogglePomodoroStartPause,
-                                        onEnterPureFullscreen = actions.onEnterPureFullscreen
+                                        onToggleTaskCompleted = actions.tasks.onToggleTaskCompleted,
+                                        onFocusTaskAndOpenSpace = actions.tasks.onFocusTaskAndOpenSpace,
+                                        onToggleTimerStartPause = actions.pomodoro.onTogglePomodoroStartPause,
+                                        onEnterPureFullscreen = actions.shell.onEnterPureFullscreen
                                     )
                                 }
 
@@ -238,13 +234,13 @@ fun WorkspaceScreen(
                                         completedTasks = uiState.completedTasks,
                                         activeFocusTask = uiState.activeFocusTask,
                                         todayStats = uiState.todayStats,
-                                        onAddTask = actions.onAddTask,
-                                        onUpdateTask = actions.onUpdateTask,
-                                        onToggleTaskCompleted = actions.onToggleTaskCompleted,
-                                        onDeleteTask = actions.onDeleteTask,
-                                        onClearCompletedTasks = actions.onClearCompletedTasks,
-                                        onSelectActiveTask = actions.onSelectActiveTask,
-                                        onFocusTaskAndOpenSpace = actions.onFocusTaskAndOpenSpace
+                                        onAddTask = actions.tasks.onAddTask,
+                                        onUpdateTask = actions.tasks.onUpdateTask,
+                                        onToggleTaskCompleted = actions.tasks.onToggleTaskCompleted,
+                                        onDeleteTask = actions.tasks.onDeleteTask,
+                                        onClearCompletedTasks = actions.tasks.onClearCompletedTasks,
+                                        onSelectActiveTask = actions.tasks.onSelectActiveTask,
+                                        onFocusTaskAndOpenSpace = actions.tasks.onFocusTaskAndOpenSpace
                                     )
                                 }
 
@@ -255,7 +251,7 @@ fun WorkspaceScreen(
                                         allCheckIns = uiState.allCheckIns,
                                         heatmapCells = uiState.heatmapCells,
                                         recentRecords = uiState.recentCheckIns,
-                                        onSaveCheckIn = actions.onSaveCheckIn
+                                        onSaveCheckIn = actions.insightsBackup.onSaveCheckIn
                                     )
                                 }
 
@@ -264,35 +260,13 @@ fun WorkspaceScreen(
                                         preferences = uiState.preferences,
                                         musicState = uiState.musicState,
                                         neteaseState = uiState.neteaseState,
-                                        onUpdateFocusMinutes = actions.onUpdateFocusMinutes,
-                                        onUpdateShortBreakMinutes = actions.onUpdateShortBreakMinutes,
-                                        onUpdateLongBreakMinutes = actions.onUpdateLongBreakMinutes,
-                                        onSetEnableSoundAlert = actions.onSetEnableSoundAlert,
-                                        onSetEnableVibration = actions.onSetEnableVibration,
-                                        onToggleKeepScreenOn = actions.onToggleKeepScreenOn,
-                                        onSelectScene = actions.onSelectScene,
-                                        onPickCustomWallpaper = actions.onPickCustomWallpaper,
-                                        onClearCustomWallpaper = actions.onClearCustomWallpaper,
-                                        onCustomWallpaperScrimChange = actions.onCustomWallpaperScrimChange,
-                                        onCustomWallpaperDarkThemeChange = actions.onCustomWallpaperDarkThemeChange,
-                                        onSetStaticBackgroundPowerSave = actions.onSetStaticBackgroundPowerSave,
-                                        onUpdateDefaultMusicSource = actions.onUpdateDefaultMusicSource,
-                                        onImportMusicFolder = actions.onImportMusicFolder,
-                                        onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
-                                        onRescanFolders = actions.onRescanFolders,
-                                        onRemoveFolder = actions.onRemoveFolder,
-                                        onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
-                                        onLogoutNetease = actions.onLogoutNetease,
-                                        onUpdateNeteaseQuality = actions.onUpdateNeteaseQuality,
-                                        onSetSkipVipPreview = actions.onSetSkipVipPreview,
-                                        onApplyNeteasePublicUid = actions.onApplyNeteasePublicUid,
-                                        onApplyNeteaseManualCookie = actions.onApplyNeteaseManualCookie,
                                         isBackupBusy = uiState.isBackupBusy,
                                         backupStatusMessage = uiState.backupStatusMessage,
-                                        onExportBackupJson = actions.onExportBackupJson,
-                                        onImportBackupJson = actions.onImportBackupJson,
-                                        onCopyDiagnostics = actions.onCopyDiagnostics,
-                                        onOpenGitHubBugIssue = actions.onOpenGitHubBugIssue
+                                        shellActions = actions.shell,
+                                        pomodoroActions = actions.pomodoro,
+                                        musicActions = actions.music,
+                                        neteaseActions = actions.netease,
+                                        insightsBackupActions = actions.insightsBackup
                                     )
                                 }
                             }
@@ -315,34 +289,16 @@ fun WorkspaceScreen(
                             musicState = uiState.musicState,
                             whiteNoiseState = uiState.whiteNoiseState,
                             neteaseState = uiState.neteaseState,
-                            onClose = actions.onToggleMusicDrawer,
-                            onOpenSettings = { actions.onSelectDestination(WorkspaceDestination.SETTINGS) },
-                            onSelectMusicSource = actions.onSelectMusicSource,
-                            onImportMusicFolder = actions.onImportMusicFolder,
-                            onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
-                            onSelectFolderFilter = actions.onSelectFolderFilter,
-                            onPlayTrack = actions.onPlayTrack,
-                            onDeleteLocalTrack = actions.onDeleteLocalTrack,
-                            onToggleMusicPlayPause = actions.onToggleMusicPlayPause,
-                            onSeekMusic = actions.onSeekMusic,
-                            onSkipMusicNext = actions.onSkipMusicNext,
-                            onSkipMusicPrevious = actions.onSkipMusicPrevious,
-                            onCycleRepeatMode = actions.onCycleRepeatMode,
-                            onMusicVolumeChange = actions.onMusicVolumeChange,
-                            onToggleWhiteNoise = actions.onToggleWhiteNoise,
-                            onWhiteNoiseVolumeChange = actions.onWhiteNoiseVolumeChange,
-                            onWhiteNoiseMasterVolumeChange = actions.onWhiteNoiseMasterVolumeChange,
-                            onToggleAllWhiteNoise = actions.onToggleAllWhiteNoise,
                             whiteNoisePresets = uiState.preferences.whiteNoisePresets,
                             activeWhiteNoisePresetSlot = uiState.preferences.activeWhiteNoisePresetSlot,
                             lastWhiteNoiseToggleSnapshot = uiState.preferences.lastWhiteNoiseToggleSnapshot,
-                            onSelectWhiteNoisePreset = actions.onSelectWhiteNoisePreset,
-                            onSaveWhiteNoisePreset = actions.onSaveWhiteNoisePreset,
-                            onClearWhiteNoisePreset = actions.onClearWhiteNoisePreset,
-                            onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
-                            onSelectNeteasePlaylist = actions.onSelectNeteasePlaylist,
-                            onRefreshNeteasePlaylists = actions.onRefreshNeteasePlaylists,
-                            onPlayNeteaseTrack = actions.onPlayNeteaseTrack,
+                            musicActions = actions.music,
+                            whiteNoiseActions = actions.whiteNoise,
+                            neteaseActions = actions.netease,
+                            onClose = actions.shell.onToggleMusicDrawer,
+                            onOpenSettings = {
+                                actions.shell.onSelectDestination(WorkspaceDestination.SETTINGS)
+                            },
                             modifier = Modifier.width(sideDrawerWidth)
                         )
                     }
@@ -368,7 +324,7 @@ fun WorkspaceScreen(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = actions.onToggleMusicDrawer
+                                onClick = actions.shell.onToggleMusicDrawer
                             )
                     )
                     Box(
@@ -381,37 +337,17 @@ fun WorkspaceScreen(
                             musicState = uiState.musicState,
                             whiteNoiseState = uiState.whiteNoiseState,
                             neteaseState = uiState.neteaseState,
-                            onClose = actions.onToggleMusicDrawer,
-                            onOpenSettings = {
-                                actions.onToggleMusicDrawer()
-                                actions.onSelectDestination(WorkspaceDestination.SETTINGS)
-                            },
-                            onSelectMusicSource = actions.onSelectMusicSource,
-                            onImportMusicFolder = actions.onImportMusicFolder,
-                            onImportSingleMusicFiles = actions.onImportSingleMusicFiles,
-                            onSelectFolderFilter = actions.onSelectFolderFilter,
-                            onPlayTrack = actions.onPlayTrack,
-                            onDeleteLocalTrack = actions.onDeleteLocalTrack,
-                            onToggleMusicPlayPause = actions.onToggleMusicPlayPause,
-                            onSeekMusic = actions.onSeekMusic,
-                            onSkipMusicNext = actions.onSkipMusicNext,
-                            onSkipMusicPrevious = actions.onSkipMusicPrevious,
-                            onCycleRepeatMode = actions.onCycleRepeatMode,
-                            onMusicVolumeChange = actions.onMusicVolumeChange,
-                            onToggleWhiteNoise = actions.onToggleWhiteNoise,
-                            onWhiteNoiseVolumeChange = actions.onWhiteNoiseVolumeChange,
-                            onWhiteNoiseMasterVolumeChange = actions.onWhiteNoiseMasterVolumeChange,
-                            onToggleAllWhiteNoise = actions.onToggleAllWhiteNoise,
                             whiteNoisePresets = uiState.preferences.whiteNoisePresets,
                             activeWhiteNoisePresetSlot = uiState.preferences.activeWhiteNoisePresetSlot,
                             lastWhiteNoiseToggleSnapshot = uiState.preferences.lastWhiteNoiseToggleSnapshot,
-                            onSelectWhiteNoisePreset = actions.onSelectWhiteNoisePreset,
-                            onSaveWhiteNoisePreset = actions.onSaveWhiteNoisePreset,
-                            onClearWhiteNoisePreset = actions.onClearWhiteNoisePreset,
-                            onOpenNeteaseQrLogin = actions.onOpenNeteaseQrLogin,
-                            onSelectNeteasePlaylist = actions.onSelectNeteasePlaylist,
-                            onRefreshNeteasePlaylists = actions.onRefreshNeteasePlaylists,
-                            onPlayNeteaseTrack = actions.onPlayNeteaseTrack,
+                            musicActions = actions.music,
+                            whiteNoiseActions = actions.whiteNoise,
+                            neteaseActions = actions.netease,
+                            onClose = actions.shell.onToggleMusicDrawer,
+                            onOpenSettings = {
+                                actions.shell.onToggleMusicDrawer()
+                                actions.shell.onSelectDestination(WorkspaceDestination.SETTINGS)
+                            },
                             modifier = Modifier.width(sideDrawerWidth)
                         )
                     }
@@ -429,17 +365,17 @@ fun WorkspaceScreen(
             QuickPlannerOverlay(
                 activeTasks = uiState.activeTasks,
                 activeFocusTaskId = uiState.preferences.activeFocusTaskId,
-                onAddTask = actions.onAddTask,
-                onToggleTaskCompleted = actions.onToggleTaskCompleted,
+                onAddTask = actions.tasks.onAddTask,
+                onToggleTaskCompleted = actions.tasks.onToggleTaskCompleted,
                 onFocusTaskAndOpenSpace = { taskId ->
-                    actions.onToggleQuickPlanner()
-                    actions.onFocusTaskAndOpenSpace(taskId)
+                    actions.shell.onToggleQuickPlanner()
+                    actions.tasks.onFocusTaskAndOpenSpace(taskId)
                 },
                 onOpenFullPlanner = {
-                    actions.onToggleQuickPlanner()
-                    actions.onSelectDestination(WorkspaceDestination.PLANNER)
+                    actions.shell.onToggleQuickPlanner()
+                    actions.shell.onSelectDestination(WorkspaceDestination.PLANNER)
                 },
-                onDismiss = actions.onToggleQuickPlanner
+                onDismiss = actions.shell.onToggleQuickPlanner
             )
         }
 
@@ -458,9 +394,9 @@ fun WorkspaceScreen(
                 isLoadingLyrics = uiState.isLoadingLyrics,
                 lyricsErrorMessage = uiState.lyricsErrorMessage,
                 lyricStyle = uiState.preferences.lyricStyle,
-                onUpdateLyricStyle = actions.onUpdateLyricStyle,
-                onToggleStartPause = actions.onTogglePomodoroStartPause,
-                onExitPureFullscreen = actions.onExitPureFullscreen
+                onUpdateLyricStyle = actions.netease::updateLyricStyle,
+                onToggleStartPause = actions.pomodoro.onTogglePomodoroStartPause,
+                onExitPureFullscreen = actions.shell.onExitPureFullscreen
             )
         }
 
@@ -492,7 +428,7 @@ fun WorkspaceScreen(
             val message = bannerMessage ?: return@AnimatedVisibility
             NoticeBannerPill(
                 message = message,
-                onDismiss = actions.onDismissNotice
+                onDismiss = actions.shell.onDismissNotice
             )
         }
 
@@ -500,9 +436,9 @@ fun WorkspaceScreen(
         if (uiState.neteaseState.isQrDialogOpen) {
             NeteaseQrLoginDialog(
                 qrLoginState = uiState.neteaseState.qrLoginState,
-                onDismiss = actions.onDismissNeteaseQrLogin,
-                onStopPolling = actions.onStopNeteaseQrPolling,
-                onRefreshQr = actions.onRefreshNeteaseQrLogin
+                onDismiss = actions.netease::dismissQrLogin,
+                onStopPolling = actions.netease::stopQrPolling,
+                onRefreshQr = actions.netease::refreshQrLogin
             )
         }
     }
