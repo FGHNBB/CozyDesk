@@ -78,7 +78,7 @@ class WorkspaceViewModel(
 ) : ViewModel() {
 
     private data class TransientUiState(
-        val destination: WorkspaceDestination = WorkspaceDestination.DASHBOARD,
+        val destination: WorkspaceDestination = WorkspaceDestination.DEFAULT,
         val isPureFullscreen: Boolean = false,
         val isQuickPlannerOverlayOpen: Boolean = false,
         val isScanningMusic: Boolean = false,

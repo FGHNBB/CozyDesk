@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import com.cozydesk.app.ui.components.DialogWindowBlurEffect
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.theme.WindowLayoutPolicy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -187,9 +188,9 @@ fun DeskPomodoroWidget(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter
     ) {
-        val isWideBanner = maxWidth >= 600.dp
-        val showInlineTaskPill = maxWidth >= 700.dp
-        val isUltraNarrow = maxWidth < 360.dp
+        val isWideBanner = maxWidth >= WindowLayoutPolicy.POMODORO_WIDE_BANNER_MIN_WIDTH
+        val showInlineTaskPill = maxWidth >= WindowLayoutPolicy.POMODORO_INLINE_TASK_MIN_WIDTH
+        val isUltraNarrow = maxWidth < WindowLayoutPolicy.POMODORO_ULTRA_NARROW_MAX_WIDTH
 
         val bannerWidthModifier = if (isWideBanner) {
             Modifier

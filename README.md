@@ -72,8 +72,8 @@ app/src/main/java/com/cozydesk/app/
 │       ├── NeteaseModels.kt              # NeteaseQualityLevel, NeteaseAccountState, NeteasePlaylist, QrLoginState 等
 │       └── InsightsAndBackupModels.kt    # CheckInMood, DailyCheckIn, HeatmapCell, BackupPayload, DiagnosticsReport 等
 └── ui/
-    ├── theme/                            # Color.kt, StudyDeskColors.kt, Type.kt(tnum), Theme.kt
-    ├── components/                       # CozyRoomBackground.kt, MotionPreferences.kt, QrCodeImage.kt
+    ├── theme/                            # Color.kt, StudyDeskColors.kt, Type.kt(tnum), Theme.kt, WindowLayoutPolicy.kt
+    ├── components/                       # CozyRoomBackground.kt, FrostedGlass.kt, MotionPreferences.kt, QrCodeImage.kt
     ├── dashboard/                        # DashboardScreen.kt（工作台总览：问候横幅、四指标卡、待办速览与快捷番茄钟）
     ├── checkin/                          # CheckInScreen.kt（今日签到、本月日历、Canvas 365 天热力图与近期心得）
     └── workspace/                        # WorkspaceUiState, WorkspaceActions, WorkspaceViewModel, WorkspaceScreen & panels/
@@ -138,7 +138,7 @@ app/src/main/java/com/cozydesk/app/
 
 ### 7. Phase 6 功能说明（成长洞察、脱敏备份与自动维修闭环）
 
-- **工作台总览（`DashboardScreen`）**：左侧导航新增「工作台总览」分区（应用默认启动仍保持「专注空间」零干扰体验）。包含按时段动态问候与连击激励横幅、4 项核心学习指标卡（连续签到、今日专注分钟/轮数、任务完成率、本周累计专注时长）、以及响应式双栏（待办速览 + 快捷番茄钟圆环与一键沉浸全屏）。
+- **工作台总览（`DashboardScreen`）**：左侧导航首位「工作台总览」分区（自 `v1.0.0` 起作为默认启动入口，由 `WorkspaceDestination.DEFAULT` 单源定义，零广告/零弹窗）。包含按时段动态问候与连击激励横幅、4 项核心学习指标卡（连续签到、今日专注分钟/轮数、任务完成率、本周累计专注时长）、以及响应式双栏（待办速览 + 快捷番茄钟圆环与一键沉浸全屏）。
 - **签到打卡与 365 天活跃热力图（`CheckInScreen` + `CheckInRepository`）**：
   - 支持 5 档学习心情状态（`CheckInMood`）与 160 字打卡心得记录，实时计算当前连续天数（今日未签但昨日已签保持连续）、历史最长连续与累计签到天数；
   - 集成交互式「本月打卡日历」、高性能 `Canvas` 绘制的 **53×7（365 天）暖色 5 阶热力图**（宽屏舒适平铺 / 窄屏横滑且默认滚动至最近日期，点击任意方格展示当日专注时长、轮数、心情与心得）及倒序「近期打卡心得」时间轴；

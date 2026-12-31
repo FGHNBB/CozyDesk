@@ -298,7 +298,11 @@ enum class WorkspaceDestination(val label: String) {
     FOCUS_SPACE("专注空间"),
     PLANNER("待办计划"),
     CHECK_IN("签到打卡"),
-    SETTINGS("设置")
+    SETTINGS("设置");
+
+    companion object {
+        val DEFAULT: WorkspaceDestination = DASHBOARD
+    }
 }
 
 /**

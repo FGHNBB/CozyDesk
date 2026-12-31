@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.cozydesk.app.ui.theme.WindowLayoutPolicy
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -144,13 +145,13 @@ fun PureFullscreenOverlay(
                 onClick = onExitPureFullscreen
             )
     ) {
-        val isCompact = maxWidth < 720.dp || maxHeight < 580.dp
+        val isCompact = WindowLayoutPolicy.isCompactWindow(maxWidth, maxHeight)
         val outerPadding = if (isCompact) 14.dp else 20.dp
         val topControlsClearance = 46.dp
         val bottomCardClearance = if (isCompact) 148.dp else 168.dp
         val availableTopRightHeight = (maxHeight - outerPadding * 2 - topControlsClearance - bottomCardClearance)
             .coerceAtLeast(116.dp)
-        val lyricsCardMaxWidth = if (maxWidth < 720.dp) {
+        val lyricsCardMaxWidth = if (maxWidth < WindowLayoutPolicy.COMPACT_MIN_WIDTH) {
             (maxWidth - outerPadding * 2).coerceAtMost(380.dp)
         } else {
             (maxWidth * 0.40f).coerceIn(300.dp, 440.dp)

@@ -113,19 +113,25 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
   - `aoci.code.txt`（各模块/文件的职责、关系、契约与关键约束）
 - 依据索引**精确点读**与当前问题直接相关的源码与测试文件，**严禁无差别盲扫源码树或盲目大范围改写**。
 
-### 2. 项目不可逾越的红线
+### 2. 项目约束与强制守卫表（Rule → Enforcer）
 
-1. **零干扰启动（v1.0.0 现状对齐）**：无开屏广告、无强制登录与强弹窗；默认启动页自 `v1.0.0`（`c6cfc03`）起已调整为 `WorkspaceDestination.DASHBOARD`（工作台总览），**勿误依据旧文档将其回退为 `FOCUS_SPACE`**。如再次调整默认入口，须同步更新 `WorkspaceUiState`、`WorkspaceViewModel`、`README.md` 与本条规则。
-2. **昼夜暖色护眼体系**：UI 颜色必须统一使用 `LocalStudyDeskColors` 语义色板，**禁用硬编码纯白 `#FFFFFF` 与纯黑 `#000000`**。
-3. **OPPO Pad 5 Pro 13.8" 大屏与分屏断点**：所有布局修改必须兼顾平板横屏与分屏自适应断点（`1100dp` / `720dp` / `580dp`），避免写死窄屏尺寸或破坏双栏/紧凑模式切换。
-4. **隐私与凭据安全**：绝不打印、提交、回贴或硬编码网易云 Cookie、`MUSIC_U`、Keystore 密码、`keystore.properties`、`keystore_base64.txt`、`*.jks`/`*.keystore`、`local.properties` 或任何 API Key；正式签名链由 GitHub Actions Secrets 托管，Issue 诊断信息必须脱敏。
-5. **白噪音音频焦点隔离**：白噪音混音器绝不得抢占音乐播放器（本地音乐 / 网易云）的音频焦点（AudioFocus），确保两者可并行播放且互不中断。
-6. **Room 数据库迁移安全**：数据库 Schema 升级必须提供显式 `Migration`，**禁止使用 destructive fallback（如 `fallbackToDestructiveMigration`）**导致用户专注记录或数据丢失。
-7. **UI 与系统兼容性防坑**：
-   - **半透明卡片阴影渗色**（`4a6f7ca`）：使用半透明背景的 `Surface` 必须保持 `shadowElevation = 0.dp`，防止亮色模式下 HWUI 圆角矩形阴影渗色；二级菜单/浮层模糊统一走 `FrostedGlass.kt`。
-   - **ColorOS 相册一次性流**（`645c416`）：处理 SAF/PhotoPicker 图片时禁止对同一 URI 做两次 `openInputStream` + `BitmapFactory.decodeStream`；必须先单次拷入应用私有临时文件，再优先 `ImageDecoder`（API 29+）解码并回退 `BitmapFactory.decodeFile`。
-   - **AOCI 与代码冲突裁决**：`aoci.code.txt` 若滞后于最新提交（如 `versionName`、`FrostedGlass.kt` 等），一律以源码与 `git log` 为准，并在维护窗口同步更新索引。
-   - **纯 JVM 测 Room 迁移与构建环境**：Room `@Entity` 为 `CLASS` 保留策略，纯 JVM 单测禁止反射该注解，应校验 `Entity::class.java.declaredFields` 与 `MIGRATION_X_Y` SQL 列一致；`gradle.properties` 须保留 `android.experimental.lint.version=8.13.0` 以兼容本地 `android-37.2` SDK 目录。
+本表为项目硬约束的单一权威来源；`.github/workflows/ai-issue-fix.yml` 等自动化流程仅引用本文件，不再复制清单。
+
+| 规则 | 强制守卫（本地与 CI 同跑） |
+| :--- | :--- |
+| 默认启动页为 `DASHBOARD`（零干扰无广告/弹窗） | `WorkspaceDestination.DEFAULT` + `WorkspaceDualSourceStateTest` + `ContractGuardrailsTest` |
+| 昼夜暖色护眼，禁用 `#FFFFFF` / `#000000` / `Color.White` / `Color.Black` | `ContractGuardrailsTest`（统一用 `LocalStudyDeskColors`） |
+| 半透明 `Surface` 须 `shadowElevation = 0.dp`（防 `4a6f7ca` HWUI 渗色） | `ContractGuardrailsTest` |
+| `Dialog(...)` 须配对 `DialogWindowBlurEffect(...)` | `ContractGuardrailsTest`（统一走 `FrostedGlass.kt`） |
+| OPPO Pad 5 Pro 断点（`1100 / 720 / 580dp`） | `WindowLayoutPolicy` 单源模块 + `ContractGuardrailsTest` |
+| 白噪音绝不申请或抢占 AudioFocus | `ContractGuardrailsTest`（校验 `WhiteNoiseMixerEngine`） |
+| Room 升级须显式 `Migration`，禁 `fallbackToDestructiveMigration` | `CozyDeskDatabaseMigrationTest` + `ContractGuardrailsTest` |
+| ColorOS SAF 图片单次拷贝后解码（防 `645c416` 一次性流） | `CustomWallpaperManagerTest` + `ContractGuardrailsTest`（禁 `ui/` 直调 `openInputStream`） |
+| `gradle.properties` 保留 `android.experimental.lint.version=8.13.0` | `ContractGuardrailsTest` |
+| 备份严格排除 Cookie/账号/壁纸/SAF URI | `BackupRepositoryTest` |
+| 严禁打印/提交/回贴 Cookie、`MUSIC_U`、Keystore 或任何密钥 | 策略红线（诊断输出与 Issue 评论须脱敏） |
+| AOCI 与源码冲突裁决 | 一律以源码与 `git log` 为准，收尾窗口 `aoci_maintain` 同步 |
+| 纯 JVM 测 Room 迁移勿反射 `@Entity`（CLASS 保留） | `CozyDeskDatabaseMigrationTest`（校验 `declaredFields` 与 SQL 列） |
 
 ### 3. 根因先行与最小范围修复
 

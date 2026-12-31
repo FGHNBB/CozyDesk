@@ -52,6 +52,7 @@ import com.cozydesk.app.ui.components.rememberBackdropBlurState
 import com.cozydesk.app.ui.components.rememberOverlayMenuController
 import com.cozydesk.app.ui.dashboard.DashboardScreen
 import com.cozydesk.app.ui.theme.CozyDeskTheme
+import com.cozydesk.app.ui.theme.WindowLayoutPolicy
 import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
 import com.cozydesk.app.ui.workspace.panels.DeskPomodoroWidget
 import com.cozydesk.app.ui.workspace.panels.FloatingTopBar
@@ -93,20 +94,16 @@ fun WorkspaceScreen(
         LocalOverlayMenuController provides overlayMenuController
     ) {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            val isWideScreen = maxWidth >= 1100.dp && maxHeight >= 580.dp
-            val isCompactWindow = maxWidth < 720.dp || maxHeight < 580.dp
+            val isWideScreen = WindowLayoutPolicy.isWideScreen(maxWidth, maxHeight)
+            val isCompactWindow = WindowLayoutPolicy.isCompactWindow(maxWidth, maxHeight)
             val useModalMusicDrawer = isCompactWindow
             val effectiveNavRailCollapsed = when {
                 isWideScreen -> uiState.isNavRailCollapsed
-                maxWidth < 720.dp -> true
+                maxWidth < WindowLayoutPolicy.COMPACT_MIN_WIDTH -> true
                 // 720–1099.dp：打开右侧音乐台时自动折叠左栏，为中央书桌番茄钟留出充裕宽度
                 else -> uiState.isNavRailCollapsed || uiState.isMusicDrawerOpen
             }
-            val sideDrawerWidth = when {
-                maxWidth >= 1100.dp -> 368.dp
-                maxWidth >= 720.dp -> 340.dp
-                else -> (maxWidth - 28.dp).coerceIn(290.dp, 368.dp)
-            }
+            val sideDrawerWidth = WindowLayoutPolicy.sideDrawerWidth(maxWidth)
             val outerPadding = if (isCompactWindow) 10.dp else 16.dp
             val columnSpacing = if (isCompactWindow) 10.dp else 14.dp
 
@@ -472,18 +469,14 @@ fun WorkspaceScreen(
 
         // Layer 5: 非侵入式顶部提示胶囊（专注空间自动避让顶部番茄钟横幅，自动淡出 / 点击立即关闭）
         val estimatedCentralWidth = maxWidth - (outerPadding * 2) -
-            (if (effectiveNavRailCollapsed) 52.dp else 180.dp) - columnSpacing -
+            (if (effectiveNavRailCollapsed) WindowLayoutPolicy.RAIL_COLLAPSED_WIDTH else WindowLayoutPolicy.RAIL_EXPANDED_WIDTH) -
+            columnSpacing -
             (if (!useModalMusicDrawer && uiState.isMusicDrawerOpen) sideDrawerWidth + columnSpacing else 0.dp)
         val noticeTopPadding = when {
             uiState.isPureFullscreen -> 22.dp
             uiState.destination == WorkspaceDestination.FOCUS_SPACE -> {
                 val topBarBottom = outerPadding + 44.dp + if (isCompactWindow) 8.dp else 12.dp
-                val estimatedBannerHeight = when {
-                    estimatedCentralWidth >= 700.dp -> 78.dp
-                    estimatedCentralWidth >= 600.dp -> 96.dp
-                    estimatedCentralWidth >= 360.dp -> 114.dp
-                    else -> 142.dp
-                }
+                val estimatedBannerHeight = WindowLayoutPolicy.estimatedPomodoroBannerHeight(estimatedCentralWidth)
                 topBarBottom + estimatedBannerHeight + 10.dp
             }
             else -> 72.dp

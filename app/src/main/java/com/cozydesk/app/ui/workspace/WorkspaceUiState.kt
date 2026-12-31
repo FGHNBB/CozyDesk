@@ -21,7 +21,7 @@ import com.cozydesk.app.domain.model.WorkspaceDestination
  */
 data class WorkspaceUiState(
     val preferences: UserPreferences = UserPreferences(),
-    val destination: WorkspaceDestination = WorkspaceDestination.DASHBOARD,
+    val destination: WorkspaceDestination = WorkspaceDestination.DEFAULT,
     val isPureFullscreen: Boolean = false,
     val isQuickPlannerOverlayOpen: Boolean = false,
     val pomodoro: PomodoroTimerState = PomodoroTimerState(),
