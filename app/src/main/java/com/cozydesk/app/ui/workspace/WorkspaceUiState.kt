@@ -3,6 +3,7 @@ package com.cozydesk.app.ui.workspace
 import com.cozydesk.app.core.audio.SleepTimerState
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
+import com.cozydesk.app.domain.model.DeskCompanionUiState
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.MusicPlayerState
@@ -44,7 +45,8 @@ data class WorkspaceUiState(
     val backupStatusMessage: String? = null,
     val bannerMessage: String? = null,
     val sleepTimerState: SleepTimerState = SleepTimerState(),
-    val todayEpochDay: Long = 0L
+    val todayEpochDay: Long = 0L,
+    val companion: DeskCompanionUiState = DeskCompanionUiState()
 ) {
     val themeMode: ThemeMode
         get() = preferences.themeMode

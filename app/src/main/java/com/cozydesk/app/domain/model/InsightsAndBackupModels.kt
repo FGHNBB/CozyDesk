@@ -178,11 +178,14 @@ data class BackupPreferences(
     val breakAudioBehavior: String = BreakAudioBehavior.KEEP_PLAYING.name,
     val breakDuckVolumeRatio: Float = BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,
     val autoStartBreakAfterFocus: Boolean = false,
-    val autoStartNextFocusAfterBreak: Boolean = false
+    val autoStartNextFocusAfterBreak: Boolean = false,
+    // PRD #7: 专注空间倒数日胶囊显隐开关（带默认值，100% 兼容旧版 v1 备份 JSON）
+    val showFocusCountdownPill: Boolean = true
 )
 
 /**
  * CozyDesk 脱敏 JSON 备份根载荷。
+ * 包含任务、专注记录、每日签到、文本灵感便签与倒数日事件；严格排除草稿纸本地笔画文件。
  */
 @Serializable
 data class BackupPayload(
@@ -192,6 +195,8 @@ data class BackupPayload(
     val tasks: List<BackupTask> = emptyList(),
     val focusSessions: List<BackupFocusSession> = emptyList(),
     val dailyCheckIns: List<DailyCheckIn> = emptyList(),
+    val quickNotes: List<BackupQuickNote> = emptyList(),
+    val countdownEvents: List<BackupCountdownEvent> = emptyList(),
     val preferences: BackupPreferences = BackupPreferences()
 ) {
     companion object {
@@ -226,12 +231,15 @@ data class BackupRestoreResult(
     val importedTaskCount: Int = 0,
     val importedSessionCount: Int = 0,
     val importedCheckInCount: Int = 0,
+    val importedQuickNoteCount: Int = 0,
+    val importedCountdownCount: Int = 0,
     val skippedDuplicateCount: Int = 0,
     val restoredPreferences: Boolean = false,
     val summaryMessage: String = ""
 ) {
     val totalImportedCount: Int
-        get() = importedTaskCount + importedSessionCount + importedCheckInCount
+        get() = importedTaskCount + importedSessionCount + importedCheckInCount +
+            importedQuickNoteCount + importedCountdownCount
 }
 
 /**

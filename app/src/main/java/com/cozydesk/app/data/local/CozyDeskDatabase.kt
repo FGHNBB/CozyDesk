@@ -6,26 +6,32 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cozydesk.app.data.local.dao.CountdownEventDao
 import com.cozydesk.app.data.local.dao.DailyCheckInDao
 import com.cozydesk.app.data.local.dao.FocusSessionDao
 import com.cozydesk.app.data.local.dao.LocalTrackDao
+import com.cozydesk.app.data.local.dao.QuickNoteDao
 import com.cozydesk.app.data.local.dao.TaskDao
+import com.cozydesk.app.data.local.entity.CountdownEventEntity
 import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.FocusSessionEntity
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
+import com.cozydesk.app.data.local.entity.QuickNoteEntity
 import com.cozydesk.app.data.local.entity.TaskEntity
 
 /**
  * CozyDesk 本地离线数据库（Room + KSP）。
- * 包含学习任务表 (`tasks`)、专注历史记录表 (`focus_sessions`)、本地曲库表 (`local_tracks`)
- * 与每日签到表 (`daily_check_ins`)。
+ * 包含学习任务表 (`tasks`)、专注历史记录表 (`focus_sessions`)、本地曲库表 (`local_tracks`)、
+ * 每日签到表 (`daily_check_ins`)、灵感便签表 (`quick_notes`) 与倒数日表 (`countdown_events`)。
  */
 @Database(
     entities = [
         TaskEntity::class,
         FocusSessionEntity::class,
         LocalTrackEntity::class,
-        DailyCheckInEntity::class
+        DailyCheckInEntity::class,
+        QuickNoteEntity::class,
+        CountdownEventEntity::class
     ],
     version = 4,
     exportSchema = false
@@ -36,6 +42,8 @@ abstract class CozyDeskDatabase : RoomDatabase() {
     abstract fun focusSessionDao(): FocusSessionDao
     abstract fun localTrackDao(): LocalTrackDao
     abstract fun dailyCheckInDao(): DailyCheckInDao
+    abstract fun quickNoteDao(): QuickNoteDao
+    abstract fun countdownEventDao(): CountdownEventDao
 
     companion object {
         private const val DATABASE_NAME = "cozydesk.db"
@@ -95,6 +103,30 @@ abstract class CozyDeskDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "ALTER TABLE `tasks` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quick_notes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `convertedToTask` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `countdown_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `targetEpochDay` INTEGER NOT NULL,
+                        `tag` TEXT,
+                        `isFocus` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
                 )
             }
         }

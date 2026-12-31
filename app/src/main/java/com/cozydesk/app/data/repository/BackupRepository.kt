@@ -2,14 +2,18 @@ package com.cozydesk.app.data.repository
 
 import androidx.room.withTransaction
 import com.cozydesk.app.data.local.CozyDeskDatabase
+import com.cozydesk.app.data.local.entity.CountdownEventEntity
 import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.FocusSessionEntity
+import com.cozydesk.app.data.local.entity.QuickNoteEntity
 import com.cozydesk.app.data.local.entity.TaskEntity
 import com.cozydesk.app.data.local.entity.toDomain
 import com.cozydesk.app.data.local.entity.toEntity
+import com.cozydesk.app.domain.model.BackupCountdownEvent
 import com.cozydesk.app.domain.model.BackupFocusSession
 import com.cozydesk.app.domain.model.BackupPayload
 import com.cozydesk.app.domain.model.BackupPreferences
+import com.cozydesk.app.domain.model.BackupQuickNote
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.BackupTask
@@ -115,7 +119,8 @@ object BackupCodec {
             breakAudioBehavior = BreakAudioBehavior.fromName(backup.breakAudioBehavior).name,
             breakDuckVolumeRatio = BreakAudioBehavior.sanitizeDuckVolumeRatio(backup.breakDuckVolumeRatio),
             autoStartBreakAfterFocus = backup.autoStartBreakAfterFocus,
-            autoStartNextFocusAfterBreak = backup.autoStartNextFocusAfterBreak
+            autoStartNextFocusAfterBreak = backup.autoStartNextFocusAfterBreak,
+            showFocusCountdownPill = backup.showFocusCountdownPill
         )
     }
 
@@ -159,7 +164,8 @@ object BackupCodec {
                 breakAudioBehavior = prefs.breakAudioBehavior.name,
                 breakDuckVolumeRatio = prefs.breakDuckVolumeRatio,
                 autoStartBreakAfterFocus = prefs.autoStartBreakAfterFocus,
-                autoStartNextFocusAfterBreak = prefs.autoStartNextFocusAfterBreak
+                autoStartNextFocusAfterBreak = prefs.autoStartNextFocusAfterBreak,
+                showFocusCountdownPill = prefs.showFocusCountdownPill
             )
         )
     }
@@ -232,6 +238,8 @@ class BackupRepository(
         val tasks = database.taskDao().getAllTasksOnce()
         val sessions = database.focusSessionDao().getAllSessions()
         val checkIns = database.dailyCheckInDao().getAllDesc()
+        val quickNotes = database.quickNoteDao().getAllOnce()
+        val countdownEvents = database.countdownEventDao().getAllOnce()
         val prefs = userPreferencesRepository.preferencesFlow.first()
 
         val payload = BackupPayload(
@@ -264,6 +272,24 @@ class BackupRepository(
                 )
             },
             dailyCheckIns = checkIns.map { it.toDomain() },
+            quickNotes = quickNotes.map { note ->
+                BackupQuickNote(
+                    content = note.content,
+                    convertedToTask = note.convertedToTask,
+                    createdAt = note.createdAt,
+                    updatedAt = note.updatedAt
+                )
+            },
+            countdownEvents = countdownEvents.map { event ->
+                BackupCountdownEvent(
+                    title = event.title,
+                    targetEpochDay = event.targetEpochDay,
+                    tag = event.tag,
+                    isFocus = event.isFocus,
+                    createdAt = event.createdAt,
+                    updatedAt = event.updatedAt
+                )
+            },
             preferences = BackupCodec.toBackupPreferences(prefs)
         )
         return encodePayload(payload)
@@ -287,10 +313,14 @@ class BackupRepository(
         val taskDao = database.taskDao()
         val sessionDao = database.focusSessionDao()
         val checkInDao = database.dailyCheckInDao()
+        val quickNoteDao = database.quickNoteDao()
+        val countdownEventDao = database.countdownEventDao()
 
         taskDao.deleteAllTasks()
         sessionDao.deleteAll()
         checkInDao.deleteAll()
+        quickNoteDao.deleteAll()
+        countdownEventDao.deleteAll()
 
         val taskIdMap = mutableMapOf<Long, Long>()
         var importedTasks = 0
@@ -323,10 +353,51 @@ class BackupRepository(
             checkInDao.upsertAll(dedupedCheckIns.values.map { it.toEntity() })
         }
 
+        val notesToInsert = payload.quickNotes.mapNotNull { note ->
+            val clean = note.content.trim()
+            if (clean.isEmpty()) return@mapNotNull null
+            QuickNoteEntity(
+                id = 0L,
+                content = clean,
+                convertedToTask = note.convertedToTask,
+                createdAt = note.createdAt,
+                updatedAt = note.updatedAt
+            )
+        }
+        if (notesToInsert.isNotEmpty()) {
+            quickNoteDao.insertAll(notesToInsert)
+        }
+
+        var assignedFocus = false
+        val countdownsToInsert = payload.countdownEvents.mapNotNull { event ->
+            val cleanTitle = event.title.trim()
+            if (cleanTitle.isEmpty()) return@mapNotNull null
+            val isFocus = if (event.isFocus && !assignedFocus) {
+                assignedFocus = true
+                true
+            } else {
+                false
+            }
+            CountdownEventEntity(
+                id = 0L,
+                title = cleanTitle,
+                targetEpochDay = event.targetEpochDay,
+                tag = event.tag?.trim()?.takeIf { it.isNotEmpty() },
+                isFocus = isFocus,
+                createdAt = event.createdAt,
+                updatedAt = event.updatedAt
+            )
+        }
+        if (countdownsToInsert.isNotEmpty()) {
+            countdownEventDao.insertAll(countdownsToInsert)
+        }
+
         return RestoreCounts(
             importedTaskCount = importedTasks,
             importedSessionCount = sessionsToInsert.size,
             importedCheckInCount = dedupedCheckIns.size,
+            importedQuickNoteCount = notesToInsert.size,
+            importedCountdownCount = countdownsToInsert.size,
             skippedDuplicateCount = intraSkipped
         )
     }
@@ -335,10 +406,14 @@ class BackupRepository(
         val taskDao = database.taskDao()
         val sessionDao = database.focusSessionDao()
         val checkInDao = database.dailyCheckInDao()
+        val quickNoteDao = database.quickNoteDao()
+        val countdownEventDao = database.countdownEventDao()
 
         val existingTasks = taskDao.getAllTasksOnce()
         val existingSessions = sessionDao.getAllSessions()
         val existingCheckIns = checkInDao.getAllDesc()
+        val existingNotes = quickNoteDao.getAllOnce()
+        val existingCountdowns = countdownEventDao.getAllOnce()
 
         val existingTaskIdByKey = mutableMapOf<TaskDedupeKey, Long>()
         for (task in existingTasks) {
@@ -419,10 +494,73 @@ class BackupRepository(
             checkInDao.upsertAll(checkInsToUpsert)
         }
 
+        val seenNoteKeys = existingNotes
+            .map { NoteDedupeKey(it.content.trim(), it.createdAt) }
+            .toMutableSet()
+        val notesToInsert = mutableListOf<QuickNoteEntity>()
+        for (note in payload.quickNotes) {
+            val clean = note.content.trim()
+            if (clean.isEmpty()) continue
+            val key = NoteDedupeKey(clean, note.createdAt)
+            if (!seenNoteKeys.add(key)) {
+                skippedDuplicates++
+            } else {
+                notesToInsert.add(
+                    QuickNoteEntity(
+                        id = 0L,
+                        content = clean,
+                        convertedToTask = note.convertedToTask,
+                        createdAt = note.createdAt,
+                        updatedAt = note.updatedAt
+                    )
+                )
+            }
+        }
+        if (notesToInsert.isNotEmpty()) {
+            quickNoteDao.insertAll(notesToInsert)
+        }
+
+        val seenCountdownKeys = existingCountdowns
+            .map { CountdownDedupeKey(it.title.trim(), it.targetEpochDay) }
+            .toMutableSet()
+        var hasExistingFocus = existingCountdowns.any { it.isFocus }
+        val countdownsToInsert = mutableListOf<CountdownEventEntity>()
+        for (event in payload.countdownEvents) {
+            val cleanTitle = event.title.trim()
+            if (cleanTitle.isEmpty()) continue
+            val key = CountdownDedupeKey(cleanTitle, event.targetEpochDay)
+            if (!seenCountdownKeys.add(key)) {
+                skippedDuplicates++
+            } else {
+                val isFocus = if (event.isFocus && !hasExistingFocus) {
+                    hasExistingFocus = true
+                    true
+                } else {
+                    false
+                }
+                countdownsToInsert.add(
+                    CountdownEventEntity(
+                        id = 0L,
+                        title = cleanTitle,
+                        targetEpochDay = event.targetEpochDay,
+                        tag = event.tag?.trim()?.takeIf { it.isNotEmpty() },
+                        isFocus = isFocus,
+                        createdAt = event.createdAt,
+                        updatedAt = event.updatedAt
+                    )
+                )
+            }
+        }
+        if (countdownsToInsert.isNotEmpty()) {
+            countdownEventDao.insertAll(countdownsToInsert)
+        }
+
         return RestoreCounts(
             importedTaskCount = importedTasks,
             importedSessionCount = sessionsToInsert.size,
             importedCheckInCount = importedCheckIns,
+            importedQuickNoteCount = notesToInsert.size,
+            importedCountdownCount = countdownsToInsert.size,
             skippedDuplicateCount = skippedDuplicates
         )
     }
@@ -479,11 +617,23 @@ class BackupRepository(
         val completedAt: Long
     )
 
+    private data class NoteDedupeKey(
+        val content: String,
+        val createdAt: Long
+    )
+
+    private data class CountdownDedupeKey(
+        val title: String,
+        val targetEpochDay: Long
+    )
+
     internal data class RestoreCounts(
         val importedTaskCount: Int,
         val importedSessionCount: Int,
         val importedCheckInCount: Int,
-        val skippedDuplicateCount: Int
+        val importedQuickNoteCount: Int = 0,
+        val importedCountdownCount: Int = 0,
+        val skippedDuplicateCount: Int = 0
     )
 
     internal interface BackupStoreAdapter {
@@ -598,6 +748,16 @@ class BackupRepository(
                 append(" 条专注记录、")
                 append(stats.importedCheckInCount)
                 append(" 条打卡记录")
+                if (stats.importedQuickNoteCount > 0) {
+                    append("、")
+                    append(stats.importedQuickNoteCount)
+                    append(" 条灵感便签")
+                }
+                if (stats.importedCountdownCount > 0) {
+                    append("、")
+                    append(stats.importedCountdownCount)
+                    append(" 条倒数日")
+                }
                 if (stats.skippedDuplicateCount > 0) {
                     append("，跳过 ")
                     append(stats.skippedDuplicateCount)
@@ -612,6 +772,8 @@ class BackupRepository(
                     importedTaskCount = stats.importedTaskCount,
                     importedSessionCount = stats.importedSessionCount,
                     importedCheckInCount = stats.importedCheckInCount,
+                    importedQuickNoteCount = stats.importedQuickNoteCount,
+                    importedCountdownCount = stats.importedCountdownCount,
                     skippedDuplicateCount = stats.skippedDuplicateCount,
                     restoredPreferences = true,
                     summaryMessage = summary

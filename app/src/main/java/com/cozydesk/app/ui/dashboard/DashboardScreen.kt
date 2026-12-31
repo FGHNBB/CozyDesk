@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Pause
@@ -64,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cozydesk.app.domain.model.CheckInStats
+import com.cozydesk.app.domain.model.CountdownCalculator
+import com.cozydesk.app.domain.model.CountdownEvent
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
@@ -101,7 +104,10 @@ fun DashboardScreen(
     onFocusTaskAndOpenSpace: (Long) -> Unit,
     onToggleTimerStartPause: () -> Unit,
     onEnterPureFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    countdownEvents: List<CountdownEvent> = emptyList(),
+    todayEpochDay: Long = 0L,
+    onOpenCountdownManager: () -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
 
@@ -146,6 +152,13 @@ fun DashboardScreen(
                         completedTasksCount = completedTasksCount,
                         isWide = isWide,
                         isMedium = isMedium
+                    )
+
+                    // 2.5 备考 / 重要节点倒数日卡片（最多展示 3 个近期节点，点击打开管理弹窗）
+                    DashboardCountdownCard(
+                        events = countdownEvents,
+                        todayEpochDay = todayEpochDay,
+                        onOpenManager = onOpenCountdownManager
                     )
 
                     // 3. 主体双栏（待办速览 + 快捷番茄钟）
@@ -822,7 +835,10 @@ private fun DashboardQuickPomodoroCard(
     activeFocusTask: StudyTask?,
     onToggleTimerStartPause: () -> Unit,
     onEnterPureFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    countdownEvents: List<CountdownEvent> = emptyList(),
+    todayEpochDay: Long = 0L,
+    onOpenCountdownManager: () -> Unit = {}
 ) {
     val deskColors = CozyDeskTheme.colors
     val modeAccent = if (pomodoroState.mode.isBreak) {
@@ -1038,6 +1054,151 @@ private fun DashboardQuickPomodoroCard(
                             style = MaterialTheme.typography.labelLarge,
                             color = deskColors.textPrimary
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardCountdownCard(
+    events: List<CountdownEvent>,
+    todayEpochDay: Long,
+    onOpenManager: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val deskColors = CozyDeskTheme.colors
+    val safeToday = if (todayEpochDay > 0L) todayEpochDay else java.time.LocalDate.now().toEpochDay()
+    val topEvents = remember(events, safeToday) {
+        CountdownCalculator.resolveDashboardTopEvents(events, safeToday, limit = 3)
+    }
+
+    Surface(
+        onClick = onOpenManager,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null,
+                    tint = deskColors.primaryAccent,
+                    modifier = Modifier.size(19.dp)
+                )
+                Text(
+                    text = "重要节点倒数日",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = deskColors.textPrimary
+                )
+                if (events.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = deskColors.trackInactive.copy(alpha = 0.78f)
+                    ) {
+                        Text(
+                            text = "${events.size}",
+                            style = TabularNumberTextStyle.copy(fontSize = 11.sp),
+                            color = deskColors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "管理倒数日 →",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = deskColors.primaryAccent
+                )
+            }
+
+            if (topEvents.isEmpty()) {
+                Text(
+                    text = "点击添加考试、论文截稿等重要节点，自动在专注空间顶部陪伴提醒",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = deskColors.textSecondary
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    topEvents.forEach { event ->
+                        val remaining = CountdownCalculator.daysRemaining(event.targetEpochDay, safeToday)
+                        val isExpired = remaining < 0L
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (event.isFocus && !isExpired) {
+                                deskColors.primaryAccent.copy(alpha = 0.12f)
+                            } else {
+                                deskColors.surfaceCard.copy(alpha = 0.65f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (event.isFocus && !isExpired) {
+                                    deskColors.primaryAccent.copy(alpha = 0.45f)
+                                } else {
+                                    deskColors.cardBorder.copy(alpha = 0.78f)
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                        color = if (isExpired) deskColors.textSecondary else deskColors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (!event.tag.isNullOrBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = deskColors.trackInactive.copy(alpha = 0.72f)
+                                        ) {
+                                            Text(
+                                                text = event.tag,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = deskColors.textSecondary,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = CountdownCalculator.formatCountdownLabel(remaining),
+                                    style = TabularNumberTextStyle.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = if (isExpired) deskColors.textSecondary else deskColors.primaryAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -1,8 +1,10 @@
 package com.cozydesk.app.data.local
 
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cozydesk.app.data.local.entity.CountdownEventEntity
 import com.cozydesk.app.data.local.entity.DailyCheckInEntity
 import com.cozydesk.app.data.local.entity.LocalTrackEntity
+import com.cozydesk.app.data.local.entity.QuickNoteEntity
 import com.cozydesk.app.data.local.entity.TaskEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,13 +120,13 @@ class CozyDeskDatabaseMigrationTest {
     }
 
     @Test
-    fun migration3To4_addsRecurringAndOrderingColumnsToTasksMatchingEntitySchema() {
+    fun migration3To4_updatesTasksAndCreatesQuickNotesAndCountdownEventsMatchingEntitySchemas() {
         val migration = CozyDeskDatabase.MIGRATION_3_4
         assertEquals(3, migration.startVersion)
         assertEquals(4, migration.endVersion)
 
         val executedSql = captureMigrationSql(migration)
-        assertEquals(5, executedSql.size)
+        assertEquals(7, executedSql.size)
 
         val expectedAlterStatements = listOf(
             "ALTER TABLE `tasks` ADD COLUMN `repeatRule` TEXT NOT NULL DEFAULT 'NONE'",
@@ -133,7 +135,7 @@ class CozyDeskDatabaseMigrationTest {
             "ALTER TABLE `tasks` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE `tasks` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0"
         )
-        assertEquals(expectedAlterStatements, executedSql)
+        assertEquals(expectedAlterStatements, executedSql.take(5))
 
         // 反射核对 TaskEntity 全部声明字段均存在于既有 8 列 + 新增 5 列中（避免字段漂移）
         val taskEntityFieldNames = TaskEntity::class.java.declaredFields
@@ -158,11 +160,57 @@ class CozyDeskDatabaseMigrationTest {
         )
         assertEquals(expectedTaskColumns, taskEntityFieldNames)
 
-        // 核对不包含任何破坏性语句
-        executedSql.forEach { sql ->
+        val quickNotesSql = executedSql[5]
+        val countdownSql = executedSql[6]
+
+        assertTrue(quickNotesSql.contains("CREATE TABLE IF NOT EXISTS `quick_notes`"))
+        val quickNoteFields = QuickNoteEntity::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+            .map { it.name }
+            .toSet()
+        val expectedQuickNoteCols = mapOf(
+            "id" to "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL",
+            "content" to "`content` TEXT NOT NULL",
+            "convertedToTask" to "`convertedToTask` INTEGER NOT NULL",
+            "createdAt" to "`createdAt` INTEGER NOT NULL",
+            "updatedAt" to "`updatedAt` INTEGER NOT NULL"
+        )
+        assertEquals(expectedQuickNoteCols.keys, quickNoteFields)
+        expectedQuickNoteCols.values.forEach { col ->
+            assertTrue("Missing quick_notes column DDL: $col", quickNotesSql.contains(col))
+        }
+
+        assertTrue(countdownSql.contains("CREATE TABLE IF NOT EXISTS `countdown_events`"))
+        val countdownFields = CountdownEventEntity::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+            .map { it.name }
+            .toSet()
+        val expectedCountdownCols = mapOf(
+            "id" to "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL",
+            "title" to "`title` TEXT NOT NULL",
+            "targetEpochDay" to "`targetEpochDay` INTEGER NOT NULL",
+            "tag" to "`tag` TEXT",
+            "isFocus" to "`isFocus` INTEGER NOT NULL",
+            "createdAt" to "`createdAt` INTEGER NOT NULL",
+            "updatedAt" to "`updatedAt` INTEGER NOT NULL"
+        )
+        assertEquals(expectedCountdownCols.keys, countdownFields)
+        expectedCountdownCols.values.forEach { col ->
+            assertTrue("Missing countdown_events column DDL: $col", countdownSql.contains(col))
+        }
+
+        // 核对全部迁移语句不含破坏性语句，新建表语句不触碰既有业务表
+        for (sql in executedSql) {
             val upper = sql.uppercase()
             assertFalse(upper.contains("DROP "))
             assertFalse(upper.contains("DELETE "))
+        }
+        for (sql in listOf(quickNotesSql, countdownSql)) {
+            assertFalse(sql.uppercase().contains("ALTER "))
+            assertFalse(sql.contains("`tasks`"))
+            assertFalse(sql.contains("`focus_sessions`"))
+            assertFalse(sql.contains("`local_tracks`"))
+            assertFalse(sql.contains("`daily_check_ins`"))
         }
     }
 }

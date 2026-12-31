@@ -13,6 +13,7 @@ import com.cozydesk.app.data.local.CozyDeskDatabase
 import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
 import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
+import com.cozydesk.app.data.repository.CountdownEventRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalCalendarClock
@@ -20,6 +21,8 @@ import com.cozydesk.app.data.repository.LocalLyricsReader
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.LyricsDiskCache
 import com.cozydesk.app.data.repository.NeteaseRepository
+import com.cozydesk.app.data.repository.QuickNoteRepository
+import com.cozydesk.app.data.repository.ScratchpadStore
 import java.io.File
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
@@ -73,8 +76,23 @@ class AppContainer(context: Context) {
         )
     }
 
+    val quickNoteRepository: QuickNoteRepository by lazy {
+        QuickNoteRepository(database.quickNoteDao())
+    }
+
     val localCalendarClock: LocalCalendarClock by lazy {
         LocalCalendarClock()
+    }
+
+    val countdownEventRepository: CountdownEventRepository by lazy {
+        CountdownEventRepository(
+            countdownEventDao = database.countdownEventDao(),
+            calendarClock = localCalendarClock
+        )
+    }
+
+    val scratchpadStore: ScratchpadStore by lazy {
+        ScratchpadStore(appContext.filesDir)
     }
 
     val focusSessionRepository: FocusSessionRepository by lazy {

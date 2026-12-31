@@ -17,6 +17,7 @@ import com.cozydesk.app.core.diagnostics.DiagnosticsHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
+import com.cozydesk.app.data.repository.CountdownEventRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalCalendarClock
@@ -24,6 +25,8 @@ import com.cozydesk.app.data.repository.LocalLyricsReader
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.MusicImportResult
 import com.cozydesk.app.data.repository.NeteaseRepository
+import com.cozydesk.app.data.repository.QuickNoteRepository
+import com.cozydesk.app.data.repository.ScratchpadStore
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.model.AudioTrack
@@ -33,7 +36,9 @@ import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.BreakAudioBehavior
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.CheckInStats
+import com.cozydesk.app.domain.model.CountdownEvent
 import com.cozydesk.app.domain.model.DailyCheckIn
+import com.cozydesk.app.domain.model.DeskCompanionUiState
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.DiagnosticsReport
 import com.cozydesk.app.domain.model.HeatmapCell
@@ -48,7 +53,9 @@ import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.QrPollResult
+import com.cozydesk.app.domain.model.QuickNote
 import com.cozydesk.app.domain.model.RecentCheckInRecord
+import com.cozydesk.app.domain.model.ScratchpadDocument
 import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TaskRepeatRule
@@ -60,6 +67,11 @@ import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
 import com.cozydesk.app.ui.workspace.coordinator.BackupPort
 import com.cozydesk.app.ui.workspace.coordinator.CheckInStorePort
+import com.cozydesk.app.ui.workspace.coordinator.CompanionPreferencesPort
+import com.cozydesk.app.ui.workspace.coordinator.CompanionTaskPort
+import com.cozydesk.app.ui.workspace.coordinator.CountdownStorePort
+import com.cozydesk.app.ui.workspace.coordinator.DeskCompanionActions
+import com.cozydesk.app.ui.workspace.coordinator.DeskCompanionCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.FocusPreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.FocusTaskCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupCoordinator
@@ -75,6 +87,8 @@ import com.cozydesk.app.ui.workspace.coordinator.NeteasePreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseSessionCoordinator
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseSessionPort
 import com.cozydesk.app.ui.workspace.coordinator.PomodoroPort
+import com.cozydesk.app.ui.workspace.coordinator.QuickNoteStorePort
+import com.cozydesk.app.ui.workspace.coordinator.ScratchpadStorePort
 import com.cozydesk.app.ui.workspace.coordinator.ShellPreferencesPort
 import com.cozydesk.app.ui.workspace.coordinator.SleepTimerActions
 import com.cozydesk.app.ui.workspace.coordinator.TaskStorePort
@@ -128,7 +142,10 @@ class WorkspaceViewModel(
     private val pomodoroAudioLinkageController: PomodoroAudioLinkageController? = null,
     private val audioSleepTimerEngine: AudioSleepTimerEngine? = null,
     private val localLyricsReader: LocalLyricsReader? = null,
-    private val calendarClock: LocalCalendarClock = LocalCalendarClock()
+    private val calendarClock: LocalCalendarClock = LocalCalendarClock(),
+    private val quickNoteRepository: QuickNoteRepository? = null,
+    private val countdownEventRepository: CountdownEventRepository? = null,
+    private val scratchpadStore: ScratchpadStore? = null
 ) : ViewModel() {
 
     private val shellCoordinator = WorkspaceShellCoordinator(
@@ -419,6 +436,66 @@ class WorkspaceViewModel(
         }
     )
 
+    private val companionCoordinator: DeskCompanionCoordinator? =
+        if (quickNoteRepository != null && countdownEventRepository != null && scratchpadStore != null) {
+            DeskCompanionCoordinator(
+                scope = viewModelScope,
+                quickNotePort = object : QuickNoteStorePort {
+                    override fun observeAllNotes(): Flow<List<QuickNote>> =
+                        quickNoteRepository.observeAllNotes()
+                    override suspend fun addNote(content: String): Long =
+                        quickNoteRepository.addNote(content)
+                    override suspend fun markConvertedToTask(noteId: Long) =
+                        quickNoteRepository.markConvertedToTask(noteId)
+                    override suspend fun deleteNote(noteId: Long) =
+                        quickNoteRepository.deleteNote(noteId)
+                },
+                countdownPort = object : CountdownStorePort {
+                    override fun observeAllEvents(): Flow<List<CountdownEvent>> =
+                        countdownEventRepository.observeAllEvents()
+                    override fun observeTodayEpochDay(): Flow<Long> =
+                        countdownEventRepository.observeTodayEpochDay()
+                    override fun currentEpochDay(): Long =
+                        countdownEventRepository.currentEpochDay()
+                    override suspend fun addEvent(
+                        title: String,
+                        targetEpochDay: Long,
+                        tag: String?,
+                        isFocus: Boolean
+                    ): Long = countdownEventRepository.addEvent(title, targetEpochDay, tag, isFocus)
+                    override suspend fun updateEvent(event: CountdownEvent) =
+                        countdownEventRepository.updateEvent(event)
+                    override suspend fun setFocusEvent(eventId: Long) =
+                        countdownEventRepository.setFocusEvent(eventId)
+                    override suspend fun clearFocusEvent() =
+                        countdownEventRepository.clearFocusEvent()
+                    override suspend fun deleteEvent(eventId: Long) =
+                        countdownEventRepository.deleteEvent(eventId)
+                },
+                scratchpadPort = object : ScratchpadStorePort {
+                    override fun load(): ScratchpadDocument = scratchpadStore.load()
+                    override fun save(document: ScratchpadDocument) = scratchpadStore.save(document)
+                },
+                taskPort = object : CompanionTaskPort {
+                    override suspend fun addTask(
+                        title: String,
+                        subjectTag: String?,
+                        estimatedPomodoros: Int
+                    ): Long = taskRepository.addTask(title, subjectTag, estimatedPomodoros)
+                },
+                preferencesPort = object : CompanionPreferencesPort {
+                    override suspend fun setShowFocusCountdownPill(show: Boolean) =
+                        preferencesRepository.setShowFocusCountdownPill(show)
+                },
+                onNotice = shellCoordinator::showNotice
+            )
+        } else {
+            null
+        }
+
+    private val companionStateFlow: StateFlow<DeskCompanionUiState> =
+        companionCoordinator?.state ?: MutableStateFlow(DeskCompanionUiState())
+
     private val sleepTimerStateFlow: StateFlow<SleepTimerState> =
         audioSleepTimerEngine?.state ?: MutableStateFlow(SleepTimerState())
 
@@ -446,9 +523,10 @@ class WorkspaceViewModel(
 
     private val overlayFlow = combine(
         shellAndBackupFlow,
-        neteaseAndLyricsFlow
-    ) { shellAndBackup, neteaseAndLyrics ->
-        shellAndBackup to neteaseAndLyrics
+        neteaseAndLyricsFlow,
+        companionStateFlow
+    ) { shellAndBackup, neteaseAndLyrics, companionState ->
+        Triple(shellAndBackup, neteaseAndLyrics, companionState)
     }
 
     val uiState: StateFlow<WorkspaceUiState> = combine(
@@ -457,7 +535,7 @@ class WorkspaceViewModel(
         insightsBackupCoordinator.insightsFlow,
         audioStateFlow,
         overlayFlow
-    ) { prefs, focusTask, insights, (musicState, whiteNoiseState, sleepTimerState), (shellAndBackup, neteaseAndLyrics) ->
+    ) { prefs, focusTask, insights, (musicState, whiteNoiseState, sleepTimerState), (shellAndBackup, neteaseAndLyrics, companionState) ->
         val (shell, backup) = shellAndBackup
         val (netease, lyrics) = neteaseAndLyrics
         WorkspaceUiState(
@@ -484,7 +562,8 @@ class WorkspaceViewModel(
             backupStatusMessage = backup.backupStatusMessage,
             bannerMessage = shell.bannerMessage,
             sleepTimerState = sleepTimerState,
-            todayEpochDay = focusTask.todayEpochDay
+            todayEpochDay = focusTask.todayEpochDay,
+            companion = companionState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -496,7 +575,8 @@ class WorkspaceViewModel(
             musicState = musicCoordinator.musicState.value,
             whiteNoiseState = whiteNoiseCoordinator.whiteNoiseState.value,
             neteaseState = NeteaseUiState(),
-            todayEpochDay = focusTaskCoordinator.initialSlice.todayEpochDay
+            todayEpochDay = focusTaskCoordinator.initialSlice.todayEpochDay,
+            companion = companionStateFlow.value
         )
     )
 
@@ -504,6 +584,7 @@ class WorkspaceViewModel(
         musicCoordinator.start()
         whiteNoiseCoordinator.start()
         neteaseCoordinator.start()
+        companionCoordinator?.start()
         pomodoroAudioLinkageController?.let { linkage ->
             viewModelScope.launch {
                 linkage.events.collect(shellCoordinator::showNotice)
@@ -650,7 +731,8 @@ class WorkspaceViewModel(
                 onOpenGitHubBugIssue = hooks.onOpenGitHubBugIssue
             ),
             audioLinkage = audioLinkageActions,
-            sleepTimer = sleepTimerActions
+            sleepTimer = sleepTimerActions,
+            companion = companionCoordinator?.createActions() ?: DeskCompanionActions.NoOp
         )
     }
 
@@ -742,7 +824,10 @@ class WorkspaceViewModel(
                     pomodoroAudioLinkageController = container.pomodoroAudioLinkageController,
                     audioSleepTimerEngine = container.audioSleepTimerEngine,
                     localLyricsReader = container.localLyricsReader,
-                    calendarClock = container.localCalendarClock
+                    calendarClock = container.localCalendarClock,
+                    quickNoteRepository = container.quickNoteRepository,
+                    countdownEventRepository = container.countdownEventRepository,
+                    scratchpadStore = container.scratchpadStore
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

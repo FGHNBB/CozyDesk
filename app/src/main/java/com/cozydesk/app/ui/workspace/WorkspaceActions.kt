@@ -2,6 +2,7 @@ package com.cozydesk.app.ui.workspace
 
 import androidx.compose.runtime.Immutable
 import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
+import com.cozydesk.app.ui.workspace.coordinator.DeskCompanionActions
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
 import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
@@ -24,5 +25,6 @@ data class WorkspaceActions(
     val netease: NeteaseActions,
     val insightsBackup: InsightsBackupActions,
     val audioLinkage: AudioLinkageActions = AudioLinkageActions.NoOp,
-    val sleepTimer: SleepTimerActions = SleepTimerActions.NoOp
+    val sleepTimer: SleepTimerActions = SleepTimerActions.NoOp,
+    val companion: DeskCompanionActions = DeskCompanionActions.NoOp
 )

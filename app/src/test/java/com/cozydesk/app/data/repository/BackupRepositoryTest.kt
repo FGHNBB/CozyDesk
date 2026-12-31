@@ -1,8 +1,10 @@
 package com.cozydesk.app.data.repository
 
+import com.cozydesk.app.domain.model.BackupCountdownEvent
 import com.cozydesk.app.domain.model.BackupFocusSession
 import com.cozydesk.app.domain.model.BackupPayload
 import com.cozydesk.app.domain.model.BackupPreferences
+import com.cozydesk.app.domain.model.BackupQuickNote
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupTask
 import com.cozydesk.app.domain.model.BreakAudioBehavior
@@ -518,5 +520,56 @@ class BackupRepositoryTest {
         assertNull(task.lastResetEpochDay)
         assertFalse(task.isPinned)
         assertEquals(0, task.sortOrder)
+    }
+
+    @Test
+    fun backupPayload_includesQuickNotesAndCountdownsWithV1CompatAndExcludesScratchpad() {
+        val payload = BackupPayload(
+            schemaVersion = BackupPayload.CURRENT_SCHEMA_VERSION,
+            exportedAt = 1_760_000_000_000L,
+            appVersionName = "1.3.0",
+            quickNotes = listOf(
+                BackupQuickNote(
+                    content = "复盘概率论大数定律例题",
+                    convertedToTask = true,
+                    createdAt = 1_759_990_000_000L,
+                    updatedAt = 1_759_991_000_000L
+                )
+            ),
+            countdownEvents = listOf(
+                BackupCountdownEvent(
+                    title = "研究生初试",
+                    targetEpochDay = 20_800L,
+                    tag = "考试",
+                    isFocus = true,
+                    createdAt = 1_759_980_000_000L,
+                    updatedAt = 1_759_985_000_000L
+                )
+            ),
+            preferences = BackupPreferences(showFocusCountdownPill = false)
+        )
+
+        val encoded = BackupCodec.encodePayload(payload)
+        val lowered = encoded.lowercase()
+        assertFalse("Scratchpad stroke data must never enter sanitized backup", lowered.contains("scratchpad"))
+        assertFalse("Scratchpad strokes must never enter sanitized backup", lowered.contains("strokes"))
+
+        val decoded = BackupCodec.decodeAndValidatePayload(encoded).getOrThrow()
+        assertEquals(payload, decoded)
+        assertFalse(decoded.preferences.showFocusCountdownPill)
+
+        // 旧版 v1 JSON 缺少 quickNotes / countdownEvents / showFocusCountdownPill 时安全补默认
+        val legacyV1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1760000000000,
+              "appVersionName": "1.2.0",
+              "preferences": { "focusMinutes": 30 }
+            }
+        """.trimIndent()
+        val legacyDecoded = BackupCodec.decodeAndValidatePayload(legacyV1Json).getOrThrow()
+        assertTrue(legacyDecoded.quickNotes.isEmpty())
+        assertTrue(legacyDecoded.countdownEvents.isEmpty())
+        assertTrue(legacyDecoded.preferences.showFocusCountdownPill)
     }
 }

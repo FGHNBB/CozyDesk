@@ -56,6 +56,7 @@ import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
+import com.cozydesk.app.ui.workspace.coordinator.DeskCompanionActions
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
 import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
@@ -85,7 +86,8 @@ fun SettingsFullView(
     modifier: Modifier = Modifier,
     isBackupBusy: Boolean = false,
     backupStatusMessage: String? = null,
-    audioLinkageActions: AudioLinkageActions = AudioLinkageActions.NoOp
+    audioLinkageActions: AudioLinkageActions = AudioLinkageActions.NoOp,
+    companionActions: DeskCompanionActions = DeskCompanionActions.NoOp
 ) {
     val deskColors = CozyDeskTheme.colors
 
@@ -213,6 +215,12 @@ fun SettingsFullView(
                         },
                         checked = preferences.staticBackgroundPowerSave,
                         onCheckedChange = shellActions.onSetStaticBackgroundPowerSave
+                    )
+                    SettingsSwitchRow(
+                        label = "专注空间显示倒数日胶囊",
+                        subtitle = "在专注空间番茄钟横幅下方展示焦点备考 / 重要节点倒数日胶囊",
+                        checked = preferences.showFocusCountdownPill,
+                        onCheckedChange = companionActions.onSetShowFocusCountdownPill
                     )
                 }
 

@@ -54,9 +54,12 @@ import com.cozydesk.app.ui.dashboard.DashboardScreen
 import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.WindowLayoutPolicy
+import com.cozydesk.app.ui.workspace.panels.CountdownManagerDialog
 import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
 import com.cozydesk.app.ui.workspace.panels.DeskPomodoroWidget
 import com.cozydesk.app.ui.workspace.panels.FloatingTopBar
+import com.cozydesk.app.ui.workspace.panels.FocusCompanionCard
+import com.cozydesk.app.ui.workspace.panels.FocusCountdownPillBar
 import com.cozydesk.app.ui.workspace.panels.MusicStationDrawer
 import com.cozydesk.app.ui.workspace.panels.NeteaseQrLoginDialog
 import com.cozydesk.app.ui.workspace.panels.PlannerFullView
@@ -186,10 +189,11 @@ fun WorkspaceScreen(
                         ) { destination ->
                             when (destination) {
                                 WorkspaceDestination.FOCUS_SPACE -> {
-                                    // 专注空间：番茄钟横幅置顶居中紧随顶栏之下，将下方书房窗景与木桌完整留白展现
-                                    Box(
+                                    // 专注空间：顶部番茄钟横幅 + 倒数日细胶囊 + 可折叠「杂念速记 / 草稿纸」卡片
+                                    Column(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.TopCenter
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(if (isCompactWindow) 8.dp else 10.dp)
                                     ) {
                                         DeskPomodoroWidget(
                                             state = uiState.pomodoro,
@@ -199,6 +203,21 @@ fun WorkspaceScreen(
                                             pomodoroActions = actions.pomodoro,
                                             taskActions = actions.tasks,
                                             onEnterPureFullscreen = actions.shell.onEnterPureFullscreen
+                                        )
+
+                                        if (uiState.preferences.showFocusCountdownPill) {
+                                            FocusCountdownPillBar(
+                                                pill = uiState.companion.focusCountdownPill,
+                                                compactLayout = isCompactWindow,
+                                                onOpenManager = actions.companion.onOpenCountdownManager
+                                            )
+                                        }
+
+                                        FocusCompanionCard(
+                                            state = uiState.companion,
+                                            actions = actions.companion,
+                                            compactLayout = isCompactWindow,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                     }
                                 }
@@ -213,6 +232,9 @@ fun WorkspaceScreen(
                                         completedTasksCount = uiState.completedTasks.size,
                                         pomodoroState = uiState.pomodoro,
                                         activeFocusTask = uiState.activeFocusTask,
+                                        countdownEvents = uiState.companion.countdownEvents,
+                                        todayEpochDay = uiState.companion.todayEpochDay,
+                                        onOpenCountdownManager = actions.companion.onOpenCountdownManager,
                                         onNavigateToCheckIn = {
                                             actions.shell.onSelectDestination(WorkspaceDestination.CHECK_IN)
                                         },
@@ -273,7 +295,8 @@ fun WorkspaceScreen(
                                         musicActions = actions.music,
                                         neteaseActions = actions.netease,
                                         insightsBackupActions = actions.insightsBackup,
-                                        audioLinkageActions = actions.audioLinkage
+                                        audioLinkageActions = actions.audioLinkage,
+                                        companionActions = actions.companion
                                     )
                                 }
                             }
@@ -452,6 +475,19 @@ fun WorkspaceScreen(
                 onDismiss = actions.netease::dismissQrLogin,
                 onStopPolling = actions.netease::stopQrPolling,
                 onRefreshQr = actions.netease::refreshQrLogin
+            )
+        }
+
+        // Layer 6.5: 备考 / 重要节点倒数日管理弹窗
+        if (uiState.companion.isCountdownManagerOpen) {
+            CountdownManagerDialog(
+                events = uiState.companion.countdownEvents,
+                todayEpochDay = uiState.companion.todayEpochDay,
+                onAddEvent = actions.companion.onAddCountdown,
+                onUpdateEvent = actions.companion.onUpdateCountdown,
+                onDeleteEvent = actions.companion.onDeleteCountdown,
+                onToggleFocus = actions.companion.onToggleFocusCountdown,
+                onDismiss = actions.companion.onDismissCountdownManager
             )
         }
     }

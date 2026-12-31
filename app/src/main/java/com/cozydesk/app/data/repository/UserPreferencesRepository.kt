@@ -120,6 +120,9 @@ class UserPreferencesRepository(
         val BREAK_DUCK_VOLUME_RATIO = floatPreferencesKey("break_duck_volume_ratio")
         val AUTO_START_BREAK_AFTER_FOCUS = booleanPreferencesKey("auto_start_break_after_focus")
         val AUTO_START_NEXT_FOCUS_AFTER_BREAK = booleanPreferencesKey("auto_start_next_focus_after_break")
+
+        // PRD #7: 专注空间倒数日胶囊显隐开关
+        val SHOW_FOCUS_COUNTDOWN_PILL = booleanPreferencesKey("show_focus_countdown_pill")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -204,7 +207,8 @@ class UserPreferencesRepository(
                 breakAudioBehavior = breakAudioBehavior,
                 breakDuckVolumeRatio = breakDuckVolumeRatio,
                 autoStartBreakAfterFocus = prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] ?: false,
-                autoStartNextFocusAfterBreak = prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] ?: false
+                autoStartNextFocusAfterBreak = prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] ?: false,
+                showFocusCountdownPill = prefs[Keys.SHOW_FOCUS_COUNTDOWN_PILL] ?: true
             )
         }
 
@@ -558,6 +562,10 @@ class UserPreferencesRepository(
         dataStore.edit { it[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] = enabled }
     }
 
+    suspend fun setShowFocusCountdownPill(show: Boolean) {
+        dataStore.edit { it[Keys.SHOW_FOCUS_COUNTDOWN_PILL] = show }
+    }
+
     /**
      * 抓取当前全部非敏感可备份偏好快照（严格排除 Cookie、账号、壁纸与 SAF 授权目录）。
      */
@@ -617,6 +625,7 @@ class UserPreferencesRepository(
             prefs[Keys.BREAK_DUCK_VOLUME_RATIO] = safe.breakDuckVolumeRatio
             prefs[Keys.AUTO_START_BREAK_AFTER_FOCUS] = safe.autoStartBreakAfterFocus
             prefs[Keys.AUTO_START_NEXT_FOCUS_AFTER_BREAK] = safe.autoStartNextFocusAfterBreak
+            prefs[Keys.SHOW_FOCUS_COUNTDOWN_PILL] = safe.showFocusCountdownPill
         }
     }
 

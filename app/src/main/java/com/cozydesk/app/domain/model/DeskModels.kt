@@ -116,7 +116,9 @@ data class UserPreferences(
     val breakAudioBehavior: BreakAudioBehavior = BreakAudioBehavior.KEEP_PLAYING,
     val breakDuckVolumeRatio: Float = BreakAudioBehavior.DEFAULT_DUCK_VOLUME_RATIO,
     val autoStartBreakAfterFocus: Boolean = false,
-    val autoStartNextFocusAfterBreak: Boolean = false
+    val autoStartNextFocusAfterBreak: Boolean = false,
+    // PRD #7: 专注空间倒数日胶囊显隐开关（默认开启）
+    val showFocusCountdownPill: Boolean = true
 ) {
     val deskScene: DeskScene
         get() {

@@ -72,6 +72,10 @@
 -keep @androidx.room.Dao interface * { *; }
 -keep class com.cozydesk.app.data.local.entity.DailyCheckInEntity { *; }
 -keep interface com.cozydesk.app.data.local.dao.DailyCheckInDao { *; }
+-keep class com.cozydesk.app.data.local.entity.QuickNoteEntity { *; }
+-keep interface com.cozydesk.app.data.local.dao.QuickNoteDao { *; }
+-keep class com.cozydesk.app.data.local.entity.CountdownEventEntity { *; }
+-keep interface com.cozydesk.app.data.local.dao.CountdownEventDao { *; }
 -keep class com.cozydesk.app.data.local.CozyDeskDatabase_Impl { *; }
 -keep class com.cozydesk.app.data.local.dao.*_Impl { *; }
 -dontwarn androidx.room.paging.**
