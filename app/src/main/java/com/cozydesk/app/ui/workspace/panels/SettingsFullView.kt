@@ -434,13 +434,6 @@ fun SettingsFullView(
                 SettingsDiagnosticsSection(
                     insightsBackupActions = insightsBackupActions
                 )
-
-                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
-
-                // 7. Phase 5 只读「场景与音频素材状态」卡片
-                ReadOnlyAssetStatusCard(
-                    customWallpaperPath = preferences.customWallpaperPath
-                )
             }
         }
     }

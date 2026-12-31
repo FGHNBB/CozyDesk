@@ -1,6 +1,5 @@
 package com.cozydesk.app.ui.workspace.panels
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -25,19 +23,14 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.UserPreferences
-import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.workspace.coordinator.ShellActions
-import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -243,177 +236,6 @@ internal fun SettingsSceneWallpaperSection(
                     )
                 }
             }
-        }
-    }
-}
-
-private data class AssetStatusItem(
-    val label: String,
-    val resHint: String,
-    val isCustomAsset: Boolean,
-    val customBadgeText: String,
-    val fallbackBadgeText: String
-)
-
-@SuppressLint("DiscouragedApi")
-@Composable
-internal fun ReadOnlyAssetStatusCard(
-    customWallpaperPath: String?
-) {
-    val context = LocalContext.current
-    val deskColors = CozyDeskTheme.colors
-
-    val sceneStatuses = remember(context, customWallpaperPath) {
-        val builtIn = DeskScene.builtInScenes.map { scene ->
-            val resName = scene.drawableResName.orEmpty()
-            val exists = resName.isNotBlank() &&
-                context.resources.getIdentifier(resName, "drawable", context.packageName) != 0
-            AssetStatusItem(
-                label = scene.displayName,
-                resHint = "drawable-nodpi/$resName",
-                isCustomAsset = exists,
-                customBadgeText = "自定义素材",
-                fallbackBadgeText = "内置 Canvas 兜底"
-            )
-        }
-        val customExists = !customWallpaperPath.isNullOrBlank() && File(customWallpaperPath).exists()
-        builtIn + AssetStatusItem(
-            label = "自定义壁纸",
-            resHint = "filesDir/custom_wallpapers/",
-            isCustomAsset = customExists,
-            customBadgeText = "已导入本地图片",
-            fallbackBadgeText = "未导入"
-        )
-    }
-
-    val audioStatuses = remember(context) {
-        val sfx = listOf(
-            "专注结束音效" to "sfx_timer_focus_end",
-            "休息结束音效" to "sfx_timer_break_end"
-        ).map { (label, resName) ->
-            val exists = context.resources.getIdentifier(resName, "raw", context.packageName) != 0
-            AssetStatusItem(
-                label = label,
-                resHint = "raw/$resName",
-                isCustomAsset = exists,
-                customBadgeText = "自定义音效",
-                fallbackBadgeText = "内置合成风铃兜底"
-            )
-        }
-        val noises = WhiteNoiseId.entries.map { id ->
-            val exists = context.resources.getIdentifier(id.rawResName, "raw", context.packageName) != 0
-            AssetStatusItem(
-                label = id.displayName,
-                resHint = "raw/${id.rawResName}",
-                isCustomAsset = exists,
-                customBadgeText = "自定义音轨",
-                fallbackBadgeText = "程序化环境音兜底"
-            )
-        }
-        sfx + noises
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "场景与音频素材状态（只读）",
-            style = MaterialTheme.typography.titleSmall,
-            color = deskColors.primaryAccent
-        )
-        Text(
-            text = "放入对应资源文件即可零代码自动替换内置兜底，详见项目 README.md",
-            style = MaterialTheme.typography.bodySmall,
-            color = deskColors.textSecondary
-        )
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = deskColors.surfaceCardElevated.copy(alpha = 0.54f),
-            border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.78f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "视觉场景素材",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = deskColors.textPrimary
-                )
-                sceneStatuses.forEach { item ->
-                    AssetStatusRow(item = item)
-                }
-
-                HorizontalDivider(
-                    color = deskColors.cardBorder.copy(alpha = 0.45f),
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-
-                Text(
-                    text = "提示音与白噪音素材",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = deskColors.textPrimary
-                )
-                audioStatuses.forEach { item ->
-                    AssetStatusRow(item = item)
-                }
-
-                HorizontalDivider(
-                    color = deskColors.cardBorder.copy(alpha = 0.45f),
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-
-                Text(
-                    text = "素材致谢：内置壁纸源自 Unsplash License，提示音与白噪音源自 Freesound CC0 1.0，完整署名见仓库 ATTRIBUTION.md。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = deskColors.textSecondary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AssetStatusRow(item: AssetStatusItem) {
-    val deskColors = CozyDeskTheme.colors
-    val badgeColor = if (item.isCustomAsset) {
-        deskColors.secondaryAccent
-    } else {
-        deskColors.textSecondary
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.label,
-                style = MaterialTheme.typography.bodySmall,
-                color = deskColors.textPrimary,
-                maxLines = 1
-            )
-            Text(
-                text = item.resHint,
-                style = MaterialTheme.typography.labelSmall,
-                color = deskColors.textSecondary.copy(alpha = 0.8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = badgeColor.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
-        ) {
-            Text(
-                text = if (item.isCustomAsset) item.customBadgeText else item.fallbackBadgeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = badgeColor,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            )
         }
     }
 }
