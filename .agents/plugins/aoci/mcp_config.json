@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "aoci": {
+      "args": [
+        "--repo",
+        "f:/开发/CozyDesk",
+        "mcp"
+      ],
+      "command": "C:/Users/bpf20/.local/bin/aoci.exe"
+    }
+  }
+}

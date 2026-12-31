@@ -1,8 +1,26 @@
 {
   "version": 1,
   "created_at": "2026-12-28T11:43:22Z",
-  "updated_at": "2026-12-28T19:50:54Z",
+  "updated_at": "2026-12-31T05:00:57Z",
   "files": {
+    ".agents/plugins/aoci/mcp_config.json": {
+      "role": "index",
+      "sha256": "80a92d98618a3fc3104443769fc5e321f9ea6f3a636e0825e4169f1318559b4b",
+      "size": 187,
+      "normalized_sha256": "80a92d98618a3fc3104443769fc5e321f9ea6f3a636e0825e4169f1318559b4b"
+    },
+    ".agents/plugins/aoci/plugin.json": {
+      "role": "index",
+      "sha256": "9ce5db9e2ef533a428fec225329fb43ec857966a561cb63452ee5c247d4a3ae7",
+      "size": 115,
+      "normalized_sha256": "9ce5db9e2ef533a428fec225329fb43ec857966a561cb63452ee5c247d4a3ae7"
+    },
+    ".agents/skills/cozydesk-release-and-verify/SKILL.md": {
+      "role": "index",
+      "sha256": "5596efe2748ec58bb2f1d713992acf29891ca57220f8f242f2518cd34c598c8b",
+      "size": 2492,
+      "normalized_sha256": "5596efe2748ec58bb2f1d713992acf29891ca57220f8f242f2518cd34c598c8b"
+    },
     ".gitattributes": {
       "role": "index",
       "sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476",
@@ -53,9 +71,9 @@
     },
     "AGENTS.md": {
       "role": "index",
-      "sha256": "acb0116c2da4d6cdb2e19f8d79752235db0d608a8ba35e12be8bfdc497fd924f",
-      "size": 17128,
-      "normalized_sha256": "acb0116c2da4d6cdb2e19f8d79752235db0d608a8ba35e12be8bfdc497fd924f"
+      "sha256": "471fcde7c362319dfb3450bbaf20e41f7c3fdae931fb4eeb28b7b6fd259b2471",
+      "size": 19915,
+      "normalized_sha256": "471fcde7c362319dfb3450bbaf20e41f7c3fdae931fb4eeb28b7b6fd259b2471"
     },
     "LICENSE": {
       "role": "index",
@@ -65,15 +83,15 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "46c8c1f671d9cb91cca14e988767c38accc0b90f5597e6a8ea85d0f56f2cddb2",
-      "size": 26606,
-      "normalized_sha256": "46c8c1f671d9cb91cca14e988767c38accc0b90f5597e6a8ea85d0f56f2cddb2"
+      "sha256": "4c1e26ae6c6a44c46b2c2cf36bed2cf9c7f55e8bf782d518061fe95eece5a7f7",
+      "size": 28045,
+      "normalized_sha256": "4c1e26ae6c6a44c46b2c2cf36bed2cf9c7f55e8bf782d518061fe95eece5a7f7"
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "11e512dc2929b750f2b4f1aca8613744611b073e79b6958ac61c97b9e4bdc879",
-      "size": 57643,
-      "normalized_sha256": "11e512dc2929b750f2b4f1aca8613744611b073e79b6958ac61c97b9e4bdc879"
+      "sha256": "b28c851e0e5caf70edc705a4124293a839abcfbfe4fab7859f76198cb9353921",
+      "size": 61535,
+      "normalized_sha256": "b28c851e0e5caf70edc705a4124293a839abcfbfe4fab7859f76198cb9353921"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -83,15 +101,15 @@
     },
     "aoci.txt": {
       "role": "index",
-      "sha256": "9e7f9f4a0b54f423c88cca9d04e6574b9226d06bf24265bbe5cb5537413deb82",
-      "size": 297,
-      "normalized_sha256": "9e7f9f4a0b54f423c88cca9d04e6574b9226d06bf24265bbe5cb5537413deb82"
+      "sha256": "c1e5f796e6a229c41e49233aa460234c89a1cf6fc98a02f186cdd460f85bb23f",
+      "size": 964,
+      "normalized_sha256": "c1e5f796e6a229c41e49233aa460234c89a1cf6fc98a02f186cdd460f85bb23f"
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "05fcf965f7220791a156c2d0ed747eef1789218f86e7a302d5f9d999d6016b5f",
-      "size": 4686,
-      "normalized_sha256": "05fcf965f7220791a156c2d0ed747eef1789218f86e7a302d5f9d999d6016b5f"
+      "sha256": "1806c7749f3c75ff7133d9b6bbb548cb848187015024a8f93d4cff116d8de652",
+      "size": 4681,
+      "normalized_sha256": "1806c7749f3c75ff7133d9b6bbb548cb848187015024a8f93d4cff116d8de652"
     },
     "app/proguard-rules.pro": {
       "role": "index",
@@ -113,9 +131,9 @@
     },
     "app/src/main/java/com/cozydesk/app/MainActivity.kt": {
       "role": "index",
-      "sha256": "224b44696f2e82112c1b1938f15ab41ab1a858eed61b15a7e74355ea3f41bf53",
-      "size": 19503,
-      "normalized_sha256": "224b44696f2e82112c1b1938f15ab41ab1a858eed61b15a7e74355ea3f41bf53"
+      "sha256": "f50cdb996bd777d260070b5ad024d1322c6276e35918263223c06e9dd4aa52ae",
+      "size": 19827,
+      "normalized_sha256": "f50cdb996bd777d260070b5ad024d1322c6276e35918263223c06e9dd4aa52ae"
     },
     "app/src/main/java/com/cozydesk/app/core/audio/MusicPlaybackService.kt": {
       "role": "index",
@@ -125,9 +143,9 @@
     },
     "app/src/main/java/com/cozydesk/app/core/audio/MusicPlayerController.kt": {
       "role": "index",
-      "sha256": "7fdcb689e1626ffcd15a2a742c63400b08e979cfddbdccf3e9078ff91143cd0b",
-      "size": 57801,
-      "normalized_sha256": "7fdcb689e1626ffcd15a2a742c63400b08e979cfddbdccf3e9078ff91143cd0b"
+      "sha256": "903a1c2668e91aec19dc72047a335f56676221a679d856e885eaa7c13fc060d6",
+      "size": 59487,
+      "normalized_sha256": "903a1c2668e91aec19dc72047a335f56676221a679d856e885eaa7c13fc060d6"
     },
     "app/src/main/java/com/cozydesk/app/core/audio/NeteaseStreamRetryPolicy.kt": {
       "role": "index",
@@ -251,9 +269,9 @@
     },
     "app/src/main/java/com/cozydesk/app/data/remote/netease/DirectNeteaseClient.kt": {
       "role": "index",
-      "sha256": "d3831e14fdd0c779e8eb34fa08fe4a90f9700fec74baf1d5743ed91c1379a8d0",
-      "size": 11707,
-      "normalized_sha256": "d3831e14fdd0c779e8eb34fa08fe4a90f9700fec74baf1d5743ed91c1379a8d0"
+      "sha256": "d4dd681f2de49949b106486107fc0475fefc470f4a11ec2858dfcc3b95fd4f27",
+      "size": 13959,
+      "normalized_sha256": "d4dd681f2de49949b106486107fc0475fefc470f4a11ec2858dfcc3b95fd4f27"
     },
     "app/src/main/java/com/cozydesk/app/data/remote/netease/NeteaseCrypto.kt": {
       "role": "index",
@@ -299,9 +317,9 @@
     },
     "app/src/main/java/com/cozydesk/app/data/repository/NeteaseRepository.kt": {
       "role": "index",
-      "sha256": "049c8199da35e11cfdf83c6da07462b0b920b60eaecb6993f99baa76a5237f6f",
-      "size": 8058,
-      "normalized_sha256": "049c8199da35e11cfdf83c6da07462b0b920b60eaecb6993f99baa76a5237f6f"
+      "sha256": "03678fabb9c6eeca989cd51346425cada7d285cbbac032e94c27f786b8734ba2",
+      "size": 8674,
+      "normalized_sha256": "03678fabb9c6eeca989cd51346425cada7d285cbbac032e94c27f786b8734ba2"
     },
     "app/src/main/java/com/cozydesk/app/data/repository/TaskRepository.kt": {
       "role": "index",
@@ -311,15 +329,15 @@
     },
     "app/src/main/java/com/cozydesk/app/data/repository/UserPreferencesRepository.kt": {
       "role": "index",
-      "sha256": "80363a521b7e4ae17ae38b81a1fbe612dc1d8ea6347de7515baeb89c3a97ba7e",
-      "size": 25185,
-      "normalized_sha256": "80363a521b7e4ae17ae38b81a1fbe612dc1d8ea6347de7515baeb89c3a97ba7e"
+      "sha256": "4b6f17e2d415bacfef0156e2f71b407bd541b1b9e2f3b9ac9da916fbf7a08b02",
+      "size": 30166,
+      "normalized_sha256": "4b6f17e2d415bacfef0156e2f71b407bd541b1b9e2f3b9ac9da916fbf7a08b02"
     },
     "app/src/main/java/com/cozydesk/app/domain/contract/NeteaseDataSource.kt": {
       "role": "index",
-      "sha256": "f3dd25972bea86aec05acc139055b06ec28b41277250204d30f88335209e20f5",
-      "size": 1126,
-      "normalized_sha256": "f3dd25972bea86aec05acc139055b06ec28b41277250204d30f88335209e20f5"
+      "sha256": "e459c6d2203b380dbfc2c30a9e71458dd4b0241b4cfa0bcda162aa4fcdaa46af",
+      "size": 1812,
+      "normalized_sha256": "e459c6d2203b380dbfc2c30a9e71458dd4b0241b4cfa0bcda162aa4fcdaa46af"
     },
     "app/src/main/java/com/cozydesk/app/domain/contract/TrackStreamResolver.kt": {
       "role": "index",
@@ -329,15 +347,15 @@
     },
     "app/src/main/java/com/cozydesk/app/domain/model/AudioModels.kt": {
       "role": "index",
-      "sha256": "f3fdda09faa5f644fdf7110fc3bcf8e5750ff7e76f31b84738282a2b687bb137",
-      "size": 6477,
-      "normalized_sha256": "f3fdda09faa5f644fdf7110fc3bcf8e5750ff7e76f31b84738282a2b687bb137"
+      "sha256": "eaa0d2ff7e503268d337bf3449cf2556f577922c8f11645721eb691ceec4bc36",
+      "size": 9975,
+      "normalized_sha256": "eaa0d2ff7e503268d337bf3449cf2556f577922c8f11645721eb691ceec4bc36"
     },
     "app/src/main/java/com/cozydesk/app/domain/model/DeskModels.kt": {
       "role": "index",
-      "sha256": "f8fba443cb76e7b095f9f48211d43dad8a054f46ba28002888a12e5a36de0277",
-      "size": 11944,
-      "normalized_sha256": "f8fba443cb76e7b095f9f48211d43dad8a054f46ba28002888a12e5a36de0277"
+      "sha256": "3c2a0184bb865c99b67451b2198715c66a02d88478d681dd5980aa8a3a6c3ae0",
+      "size": 12596,
+      "normalized_sha256": "3c2a0184bb865c99b67451b2198715c66a02d88478d681dd5980aa8a3a6c3ae0"
     },
     "app/src/main/java/com/cozydesk/app/domain/model/InsightsAndBackupModels.kt": {
       "role": "index",
@@ -347,21 +365,27 @@
     },
     "app/src/main/java/com/cozydesk/app/domain/model/NeteaseModels.kt": {
       "role": "index",
-      "sha256": "c2292684a91b757ca356e899250259b887143b5d2333df337d110147a4350072",
-      "size": 3504,
-      "normalized_sha256": "c2292684a91b757ca356e899250259b887143b5d2333df337d110147a4350072"
+      "sha256": "a7cf656d963584ac47610e2192a4cd4074e85c30939223fdb1b9578b0c2eda75",
+      "size": 3592,
+      "normalized_sha256": "a7cf656d963584ac47610e2192a4cd4074e85c30939223fdb1b9578b0c2eda75"
     },
     "app/src/main/java/com/cozydesk/app/ui/checkin/CheckInScreen.kt": {
       "role": "index",
-      "sha256": "a40da6478fa602cb0246200624cd205faec619c7f26c1aa0182d8adf7b4ba00a",
+      "sha256": "27cbadbec71b2d5ad8cbda59953c18a5ec8488ab9b3885762726f480faa8ba49",
       "size": 61507,
-      "normalized_sha256": "a40da6478fa602cb0246200624cd205faec619c7f26c1aa0182d8adf7b4ba00a"
+      "normalized_sha256": "27cbadbec71b2d5ad8cbda59953c18a5ec8488ab9b3885762726f480faa8ba49"
     },
     "app/src/main/java/com/cozydesk/app/ui/components/CozyRoomBackground.kt": {
       "role": "index",
       "sha256": "74f2cfd4be3aa0a40b78adb69bb01abd016e93c76498c417d8d6979ec54994db",
       "size": 38135,
       "normalized_sha256": "74f2cfd4be3aa0a40b78adb69bb01abd016e93c76498c417d8d6979ec54994db"
+    },
+    "app/src/main/java/com/cozydesk/app/ui/components/FrostedGlass.kt": {
+      "role": "index",
+      "sha256": "8b1575412cc8d8c3102715e7b174fd8a8c9ccf23d3c64f3c47a39f9ab568fed7",
+      "size": 13616,
+      "normalized_sha256": "8b1575412cc8d8c3102715e7b174fd8a8c9ccf23d3c64f3c47a39f9ab568fed7"
     },
     "app/src/main/java/com/cozydesk/app/ui/components/MotionPreferences.kt": {
       "role": "index",
@@ -377,9 +401,9 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/dashboard/DashboardScreen.kt": {
       "role": "index",
-      "sha256": "710fd18a737f8f1a0df709f5f05cad38147ff13b80880d8ae9a5b9740a521deb",
+      "sha256": "ca9ce7fd17af73d1c551d2d12299e4eef4a7a40a21e39c58bbe8d1c68604531b",
       "size": 44715,
-      "normalized_sha256": "710fd18a737f8f1a0df709f5f05cad38147ff13b80880d8ae9a5b9740a521deb"
+      "normalized_sha256": "ca9ce7fd17af73d1c551d2d12299e4eef4a7a40a21e39c58bbe8d1c68604531b"
     },
     "app/src/main/java/com/cozydesk/app/ui/theme/Color.kt": {
       "role": "index",
@@ -407,15 +431,15 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceActions.kt": {
       "role": "index",
-      "sha256": "84dcb27be90cefd7b4accd99ccabb4d7ea78dcbad78d10bd6b4eba26ed10a678",
-      "size": 4648,
-      "normalized_sha256": "84dcb27be90cefd7b4accd99ccabb4d7ea78dcbad78d10bd6b4eba26ed10a678"
+      "sha256": "f586397c8aff8149030b268c22cc8fc9577cbbff510bf1d643b0bc99225ec530",
+      "size": 4886,
+      "normalized_sha256": "f586397c8aff8149030b268c22cc8fc9577cbbff510bf1d643b0bc99225ec530"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceScreen.kt": {
       "role": "index",
-      "sha256": "ac6792cb356f530c6c76f9ebcaadcffd93759fcb6bff3fe744879ea3582ff92f",
-      "size": 27843,
-      "normalized_sha256": "ac6792cb356f530c6c76f9ebcaadcffd93759fcb6bff3fe744879ea3582ff92f"
+      "sha256": "3a54395bf1b94ec9361e1a066c26c2a2a300467d0036d42893c9291e950885a4",
+      "size": 30391,
+      "normalized_sha256": "3a54395bf1b94ec9361e1a066c26c2a2a300467d0036d42893c9291e950885a4"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceUiState.kt": {
       "role": "index",
@@ -425,63 +449,63 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/WorkspaceViewModel.kt": {
       "role": "index",
-      "sha256": "55b8de15ba0426aa61d5e3ed6e7dfefd91097b3f90cd3649080396431d90c3cc",
-      "size": 51176,
-      "normalized_sha256": "55b8de15ba0426aa61d5e3ed6e7dfefd91097b3f90cd3649080396431d90c3cc"
+      "sha256": "8952e6e666e792b35e0d2dc42511b0890556578356426165be5f0c740c8ec76c",
+      "size": 57989,
+      "normalized_sha256": "8952e6e666e792b35e0d2dc42511b0890556578356426165be5f0c740c8ec76c"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/DeskNavigationRail.kt": {
       "role": "index",
-      "sha256": "adab41c40eaac95168ec914e5e1251b4375e0277f8be94ec1ac547e154fe5a7d",
+      "sha256": "a6fd40191066c5c43caa6b82cd9b3c584fea38eaa1e69764b39dacbe51026f2a",
       "size": 16990,
-      "normalized_sha256": "adab41c40eaac95168ec914e5e1251b4375e0277f8be94ec1ac547e154fe5a7d"
+      "normalized_sha256": "a6fd40191066c5c43caa6b82cd9b3c584fea38eaa1e69764b39dacbe51026f2a"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/DeskPomodoroWidget.kt": {
       "role": "index",
-      "sha256": "79e8ea001d87061e7fdb82197e10dfcdd050b7436dd1a68c6c9d7c4f6fbc9564",
-      "size": 60189,
-      "normalized_sha256": "79e8ea001d87061e7fdb82197e10dfcdd050b7436dd1a68c6c9d7c4f6fbc9564"
+      "sha256": "52b15ada39f675af4b206bdef076907c1b7791611c6ef64627a4f40edf12f851",
+      "size": 60316,
+      "normalized_sha256": "52b15ada39f675af4b206bdef076907c1b7791611c6ef64627a4f40edf12f851"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/FloatingTopBar.kt": {
       "role": "index",
-      "sha256": "08c5f5b57fc2e7bebe9968d68ba71860868521d045ccb60fe1e021cc61e6b3c1",
-      "size": 25203,
-      "normalized_sha256": "08c5f5b57fc2e7bebe9968d68ba71860868521d045ccb60fe1e021cc61e6b3c1"
+      "sha256": "99c2e80517757c092fb129ad025d226761cbed94a3d89298cefb8efc7be2657d",
+      "size": 29240,
+      "normalized_sha256": "99c2e80517757c092fb129ad025d226761cbed94a3d89298cefb8efc7be2657d"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/MusicStationDrawer.kt": {
       "role": "index",
-      "sha256": "8f00a94751036e9e7ae7692603e77fb80865a7bca25389834f074ba972d7b7e5",
-      "size": 84909,
-      "normalized_sha256": "8f00a94751036e9e7ae7692603e77fb80865a7bca25389834f074ba972d7b7e5"
+      "sha256": "83c38bc9a7e5ddb7498554643e83ca725c5b2b88420e9c8124779c1f5727e796",
+      "size": 99480,
+      "normalized_sha256": "83c38bc9a7e5ddb7498554643e83ca725c5b2b88420e9c8124779c1f5727e796"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/NeteaseLogoutConfirmDialog.kt": {
       "role": "index",
-      "sha256": "1d518dcfeb09f756da0bd375065f8171b13afa6f7670343485eb7e7c2cac759e",
-      "size": 17642,
-      "normalized_sha256": "1d518dcfeb09f756da0bd375065f8171b13afa6f7670343485eb7e7c2cac759e"
+      "sha256": "6ab5e2636afcb386112eaf8583340aa1510f80790865c4d67cf7f2d59076174a",
+      "size": 17736,
+      "normalized_sha256": "6ab5e2636afcb386112eaf8583340aa1510f80790865c4d67cf7f2d59076174a"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/NeteaseQrLoginDialog.kt": {
       "role": "index",
-      "sha256": "ecbbf43a0b5f18b429ae353a88bf163a9d2f1236a2c3059a5ded1dfd57f077a5",
-      "size": 20860,
-      "normalized_sha256": "ecbbf43a0b5f18b429ae353a88bf163a9d2f1236a2c3059a5ded1dfd57f077a5"
+      "sha256": "a384389fa253b82d1289256fbaba450d0b6ef6fe80a360fe68905b56b4804819",
+      "size": 20974,
+      "normalized_sha256": "a384389fa253b82d1289256fbaba450d0b6ef6fe80a360fe68905b56b4804819"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/PlannerFullView.kt": {
       "role": "index",
-      "sha256": "9dac5786e996923ca604106576da206dbb688db439fdcb333bc8dab8256474ea",
-      "size": 47491,
-      "normalized_sha256": "9dac5786e996923ca604106576da206dbb688db439fdcb333bc8dab8256474ea"
+      "sha256": "c4ac912ad8b36d6617cc38a69245d6191ba4b653f9c29b11542a6f467de2861b",
+      "size": 47711,
+      "normalized_sha256": "c4ac912ad8b36d6617cc38a69245d6191ba4b653f9c29b11542a6f467de2861b"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/PureFullscreenOverlay.kt": {
       "role": "index",
-      "sha256": "587ab597f3736ac2db6462eb2a1f1c8fcfd178355b30089415d9b145051f0486",
-      "size": 53645,
-      "normalized_sha256": "587ab597f3736ac2db6462eb2a1f1c8fcfd178355b30089415d9b145051f0486"
+      "sha256": "13d6092a506df39f7d0a5eaa037cdb15c2543ae22ce93b0f4ecc3b8ec892d89a",
+      "size": 55977,
+      "normalized_sha256": "13d6092a506df39f7d0a5eaa037cdb15c2543ae22ce93b0f4ecc3b8ec892d89a"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/SettingsFullView.kt": {
       "role": "index",
-      "sha256": "dca368180d6eb65b23848695a8225f212839ec4c0886f081adab24a37e66d67d",
-      "size": 86253,
-      "normalized_sha256": "dca368180d6eb65b23848695a8225f212839ec4c0886f081adab24a37e66d67d"
+      "sha256": "dec343631e164efbc6c65a2504a7534e293e830ce399a43a3360e8baabd77b2c",
+      "size": 92152,
+      "normalized_sha256": "dec343631e164efbc6c65a2504a7534e293e830ce399a43a3360e8baabd77b2c"
     },
     "app/src/main/res/drawable/ic_launcher_background.xml": {
       "role": "index",
@@ -591,6 +615,12 @@
       "size": 9165,
       "normalized_sha256": "3a0ed752f49269ce7974d1451545f4ec1bba5ac1062c4b63e7a1915b003ac5ef"
     },
+    "app/src/test/java/com/cozydesk/app/data/remote/netease/NeteasePlaylistBatchLoadingTest.kt": {
+      "role": "index",
+      "sha256": "0eec58c42cc86644bb0cd827ad113df34fae09dc9097129b90c144139e6c05c0",
+      "size": 8587,
+      "normalized_sha256": "0eec58c42cc86644bb0cd827ad113df34fae09dc9097129b90c144139e6c05c0"
+    },
     "app/src/test/java/com/cozydesk/app/data/remote/netease/NeteaseResponseParserTest.kt": {
       "role": "index",
       "sha256": "923e40386f44efbbff4f9dfcd8184f8a03bd0b5d093040f731a2eddac16c70fc",
@@ -615,11 +645,23 @@
       "size": 9463,
       "normalized_sha256": "244f1f56bec5ecfdfe87ea029f22560c42fd3f53ce21cc9f5291a5b7b575565e"
     },
+    "app/src/test/java/com/cozydesk/app/ui/workspace/WhiteNoisePresetsAndToggleTest.kt": {
+      "role": "index",
+      "sha256": "4fcd7b4ef92d130be94cf937b41f38d6b70138ffae669ae68c969873f35dd0cb",
+      "size": 7345,
+      "normalized_sha256": "4fcd7b4ef92d130be94cf937b41f38d6b70138ffae669ae68c969873f35dd0cb"
+    },
     "app/src/test/java/com/cozydesk/app/ui/workspace/WorkspaceDualSourceStateTest.kt": {
       "role": "index",
-      "sha256": "deacde0663e7c838b7e75a6a6d10d7213b3df87bf82b0ab774c0a407a8c2b5d3",
-      "size": 7918,
-      "normalized_sha256": "deacde0663e7c838b7e75a6a6d10d7213b3df87bf82b0ab774c0a407a8c2b5d3"
+      "sha256": "08e15edaa62da8f412996fb1f60261238c16d3a7ae0a7240cd00be3cf3c4ab79",
+      "size": 9298,
+      "normalized_sha256": "08e15edaa62da8f412996fb1f60261238c16d3a7ae0a7240cd00be3cf3c4ab79"
+    },
+    "app/src/test/java/com/cozydesk/app/ui/workspace/panels/PureFullscreenLyricsToggleTest.kt": {
+      "role": "index",
+      "sha256": "24b1af01d54be333dbfdaac9b5a7292ef374813b15d27bccf4f46bdcb455d459",
+      "size": 1460,
+      "normalized_sha256": "24b1af01d54be333dbfdaac9b5a7292ef374813b15d27bccf4f46bdcb455d459"
     },
     "build.gradle.kts": {
       "role": "index",

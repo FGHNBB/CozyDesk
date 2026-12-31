@@ -340,7 +340,8 @@
     ]
   },
   "installed_agents": [
-    "claude"
+    "claude",
+    "antigravity"
   ],
   "automation": {
     "mode": "auto"

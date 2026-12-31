@@ -1,7 +1,7 @@
 #AOCI-ROOT-MANIFEST: 1
 #Format-Version: cognition-volumes/v1
 #Locale: zh-CN
-#Project: CozyDesk
-#Global-Invariants: -
+#Project: CozyDesk：面向 Android 平板横屏（OPPO Pad 5 Pro 13.8"）的本地优先沉浸式学习工作台，集成工作台总览、番茄专注、待办计划、签到热力图、本地 SAF 与网易云直连双源音乐及 6 路白噪音混音。
+#Global-Invariants: 默认零干扰入口为 DASHBOARD；颜色统一使用 LocalStudyDeskColors 且禁用 #FFFFFF/#000000；半透明 Surface 保持 shadowElevation=0.dp 且保持 CozyRoomBackground 清晰仅模糊二级浮层/对话框；布局兼顾 1100/720/580dp 断点；白噪音绝不抢占音乐 AudioFocus；Room 升级必须提供显式 Migration 禁用 destructive fallback；严禁打印/提交/备份 Cookie、MUSIC_U 或签名密钥。
 #Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
 #Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
