@@ -41,6 +41,10 @@ interface MusicActions {
     fun importSingleMusicFiles()
     fun selectFolderFilter(folderUri: String?)
     fun playTrack(track: AudioTrack)
+    fun playNext(track: AudioTrack)
+    fun playQueueItemAt(index: Int)
+    fun removeFromQueueAt(index: Int)
+    fun clearQueue()
     fun deleteLocalTrack(track: AudioTrack)
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
@@ -69,6 +73,10 @@ interface MusicPlaybackPort {
     )
     fun selectFolderFilter(folderUri: String?)
     fun playTrack(track: AudioTrack)
+    fun enqueuePlayNext(track: AudioTrack) {}
+    fun playQueueItemAt(index: Int) {}
+    fun removeFromQueueAt(index: Int) {}
+    fun clearQueue() {}
     fun removeLocalTrack(uri: String)
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
@@ -192,6 +200,22 @@ class MusicLibraryCoordinator(
             this@MusicLibraryCoordinator.playTrack(track)
         }
 
+        override fun playNext(track: AudioTrack) {
+            this@MusicLibraryCoordinator.playNext(track)
+        }
+
+        override fun playQueueItemAt(index: Int) {
+            this@MusicLibraryCoordinator.playQueueItemAt(index)
+        }
+
+        override fun removeFromQueueAt(index: Int) {
+            this@MusicLibraryCoordinator.removeFromQueueAt(index)
+        }
+
+        override fun clearQueue() {
+            this@MusicLibraryCoordinator.clearQueue()
+        }
+
         override fun deleteLocalTrack(track: AudioTrack) {
             this@MusicLibraryCoordinator.deleteLocalTrack(track)
         }
@@ -295,6 +319,22 @@ class MusicLibraryCoordinator(
 
     fun playTrack(track: AudioTrack) {
         playbackPort.playTrack(track)
+    }
+
+    fun playNext(track: AudioTrack) {
+        playbackPort.enqueuePlayNext(track)
+    }
+
+    fun playQueueItemAt(index: Int) {
+        playbackPort.playQueueItemAt(index)
+    }
+
+    fun removeFromQueueAt(index: Int) {
+        playbackPort.removeFromQueueAt(index)
+    }
+
+    fun clearQueue() {
+        playbackPort.clearQueue()
     }
 
     fun deleteLocalTrack(track: AudioTrack) {

@@ -19,6 +19,7 @@ import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
+import com.cozydesk.app.data.repository.LocalLyricsReader
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.MusicImportResult
 import com.cozydesk.app.data.repository.NeteaseRepository
@@ -123,7 +124,8 @@ class WorkspaceViewModel(
     private val whiteNoiseMixerEngine: WhiteNoiseMixerEngine,
     private val customWallpaperManager: CustomWallpaperManager? = null,
     private val pomodoroAudioLinkageController: PomodoroAudioLinkageController? = null,
-    private val audioSleepTimerEngine: AudioSleepTimerEngine? = null
+    private val audioSleepTimerEngine: AudioSleepTimerEngine? = null,
+    private val localLyricsReader: LocalLyricsReader? = null
 ) : ViewModel() {
 
     private val shellCoordinator = WorkspaceShellCoordinator(
@@ -225,6 +227,13 @@ class WorkspaceViewModel(
             override fun selectFolderFilter(folderUri: String?) =
                 musicPlayerController.selectFolderFilter(folderUri)
             override fun playTrack(track: AudioTrack) = musicPlayerController.playTrack(track)
+            override fun enqueuePlayNext(track: AudioTrack) =
+                musicPlayerController.enqueuePlayNext(track)
+            override fun playQueueItemAt(index: Int) =
+                musicPlayerController.playQueueItemAt(index)
+            override fun removeFromQueueAt(index: Int) =
+                musicPlayerController.removeFromQueueAt(index)
+            override fun clearQueue() = musicPlayerController.clearQueue()
             override fun removeLocalTrack(uri: String) = musicPlayerController.removeLocalTrack(uri)
             override fun togglePlayPause() = musicPlayerController.togglePlayPause()
             override fun seekTo(positionMs: Long) = musicPlayerController.seekTo(positionMs)
@@ -346,7 +355,10 @@ class WorkspaceViewModel(
             override suspend fun setLyricStyle(config: LyricStyleConfig) =
                 preferencesRepository.setLyricStyle(config)
         },
-        onNotice = shellCoordinator::showNotice
+        onNotice = shellCoordinator::showNotice,
+        localLyricsLoader = localLyricsReader?.let { reader ->
+            { track -> reader.loadLyricsForTrack(track) }
+        }
     )
 
     private val insightsBackupCoordinator = InsightsBackupCoordinator(
@@ -486,6 +498,16 @@ class WorkspaceViewModel(
             override fun playTrack(track: AudioTrack) {
                 pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
                 rawMusicActions.playTrack(track)
+            }
+
+            override fun playQueueItemAt(index: Int) {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.playQueueItemAt(index)
+            }
+
+            override fun clearQueue() {
+                pomodoroAudioLinkageController?.onUserManualMusicPlaybackAction()
+                rawMusicActions.clearQueue()
             }
 
             override fun togglePlayPause() {
@@ -691,7 +713,8 @@ class WorkspaceViewModel(
                     whiteNoiseMixerEngine = container.whiteNoiseMixerEngine,
                     customWallpaperManager = container.customWallpaperManager,
                     pomodoroAudioLinkageController = container.pomodoroAudioLinkageController,
-                    audioSleepTimerEngine = container.audioSleepTimerEngine
+                    audioSleepTimerEngine = container.audioSleepTimerEngine,
+                    localLyricsReader = container.localLyricsReader
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

@@ -8,6 +8,7 @@ import com.cozydesk.app.domain.model.NeteasePlaylist
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseResult
 import com.cozydesk.app.domain.model.NeteaseUiState
+import com.cozydesk.app.domain.model.PlaylistSearchFilter
 import com.cozydesk.app.domain.model.QrLoginState
 import com.cozydesk.app.domain.model.QrPollResult
 import com.cozydesk.app.domain.model.SongLyrics
@@ -47,6 +48,7 @@ interface NeteaseActions {
     fun refreshQrLogin()
     fun selectPlaylist(playlistId: Long)
     fun refreshPlaylists()
+    fun ensureFullPlaylistLoadedForSearch() {}
     fun playTrack(track: AudioTrack)
     fun applyPublicUid(rawUid: String)
     fun applyManualCookie(rawCookie: String)
@@ -110,7 +112,8 @@ class NeteaseSessionCoordinator(
     private val preferencesPort: NeteasePreferencesPort,
     private val onNotice: (String) -> Unit,
     private val qrPollIntervalMs: Long = QR_POLL_INTERVAL_MS,
-    private val qrSuccessDismissDelayMs: Long = QR_SUCCESS_DISMISS_DELAY_MS
+    private val qrSuccessDismissDelayMs: Long = QR_SUCCESS_DISMISS_DELAY_MS,
+    private val localLyricsLoader: (suspend (AudioTrack) -> SongLyrics?)? = null
 ) : NeteaseActions {
 
     private val _neteaseState = MutableStateFlow(NeteaseUiState())
@@ -125,7 +128,7 @@ class NeteaseSessionCoordinator(
     private var playlistLoadJob: Job? = null
     private var playlistTracksLoadJob: Job? = null
     private var lyricsLoadJob: Job? = null
-    private var activeLyricsSongId: Long? = null
+    private var activeLyricsKey: String? = null
     private var started: Boolean = false
 
     fun start() {
@@ -140,16 +143,45 @@ class NeteaseSessionCoordinator(
         lyricsCollectorJob = scope.launch {
             playbackPort.currentTrackFlow
                 .map { track ->
-                    if (track?.source == TrackSource.NETEASE) {
-                        track.neteaseId ?: track.id.takeIf { it > 0L }
-                    } else {
-                        null
+                    val key = when (track?.source) {
+                        TrackSource.NETEASE -> {
+                            val songId = track.neteaseId ?: track.id.takeIf { it > 0L }
+                            songId?.let { "netease:$it" }
+                        }
+                        TrackSource.LOCAL -> track.uri.takeIf { it.isNotBlank() }?.let { "local:$it" }
+                        null -> null
                     }
+                    key to track
                 }
-                .distinctUntilChanged()
-                .collect { songId ->
+                .distinctUntilChanged { old, new -> old.first == new.first }
+                .collect { (lyricsKey, track) ->
                     lyricsLoadJob?.cancel()
-                    activeLyricsSongId = songId
+                    activeLyricsKey = lyricsKey
+                    if (lyricsKey == null || track == null) {
+                        _lyricsState.value = LyricsUiSlice()
+                        return@collect
+                    }
+
+                    if (track.source == TrackSource.LOCAL) {
+                        val loader = localLyricsLoader
+                        if (loader == null) {
+                            _lyricsState.value = LyricsUiSlice()
+                            return@collect
+                        }
+                        _lyricsState.value = LyricsUiSlice()
+                        lyricsLoadJob = scope.launch {
+                            val localLyrics = runCatching { loader(track) }.getOrNull()
+                            if (activeLyricsKey != lyricsKey) return@launch
+                            _lyricsState.value = LyricsUiSlice(
+                                lyrics = localLyrics?.takeIf { it.lines.isNotEmpty() },
+                                isLoading = false,
+                                errorMessage = null
+                            )
+                        }
+                        return@collect
+                    }
+
+                    val songId = track.neteaseId ?: track.id.takeIf { it > 0L }
                     if (songId == null) {
                         _lyricsState.value = LyricsUiSlice()
                         return@collect
@@ -161,7 +193,7 @@ class NeteaseSessionCoordinator(
                     )
                     lyricsLoadJob = scope.launch {
                         val result = sessionPort.getSongLyrics(songId)
-                        if (activeLyricsSongId != songId) return@launch
+                        if (activeLyricsKey != lyricsKey) return@launch
                         when (result) {
                             is NeteaseResult.Success -> {
                                 _lyricsState.value = LyricsUiSlice(
@@ -556,6 +588,82 @@ class NeteaseSessionCoordinator(
         }
     }
 
+    override fun ensureFullPlaylistLoadedForSearch() {
+        val current = _neteaseState.value
+        val playlistId = current.selectedPlaylistId ?: return
+        val playlistDeclaredCount = current.playlists
+            .firstOrNull { it.id == playlistId }
+            ?.trackCount ?: 0
+        val expectedTotal = maxOf(current.totalPlaylistTrackCount, playlistDeclaredCount)
+
+        if (!PlaylistSearchFilter.needsAutoCompleteTrigger(
+                query = "search",
+                loadedCount = current.tracks.size,
+                totalCount = expectedTotal,
+                isLoadingInitial = current.isLoadingTracks,
+                isLoadingMore = current.isLoadingMoreTracks
+            )
+        ) {
+            return
+        }
+
+        playlistTracksLoadJob?.cancel()
+        _neteaseState.update {
+            it.copy(
+                isLoadingMoreTracks = true,
+                totalPlaylistTrackCount = expectedTotal
+            )
+        }
+        playlistTracksLoadJob = scope.launch {
+            val result = sessionPort.getPlaylistTracksInBatches(
+                playlistId = playlistId,
+                onBatchLoaded = { tracks, totalCount, isComplete ->
+                    if (_neteaseState.value.selectedPlaylistId != playlistId) {
+                        return@getPlaylistTracksInBatches
+                    }
+                    val mergedTracks = if (tracks.size >= _neteaseState.value.tracks.size) {
+                        tracks
+                    } else {
+                        _neteaseState.value.tracks
+                    }
+                    _neteaseState.update {
+                        it.copy(
+                            tracks = mergedTracks,
+                            isLoadingTracks = false,
+                            isLoadingMoreTracks = !isComplete,
+                            totalPlaylistTrackCount = maxOf(totalCount, mergedTracks.size)
+                        )
+                    }
+                    playbackPort.setNeteaseTracks(mergedTracks)
+                }
+            )
+            if (_neteaseState.value.selectedPlaylistId != playlistId) return@launch
+            when (result) {
+                is NeteaseResult.Error -> {
+                    _neteaseState.update {
+                        it.copy(
+                            isLoadingTracks = false,
+                            isLoadingMoreTracks = false
+                        )
+                    }
+                }
+
+                is NeteaseResult.Success -> {
+                    val tracks = result.data
+                    _neteaseState.update {
+                        it.copy(
+                            tracks = if (tracks.size >= it.tracks.size) tracks else it.tracks,
+                            isLoadingTracks = false,
+                            isLoadingMoreTracks = false,
+                            totalPlaylistTrackCount = maxOf(it.totalPlaylistTrackCount, tracks.size)
+                        )
+                    }
+                    playbackPort.setNeteaseTracks(_neteaseState.value.tracks)
+                }
+            }
+        }
+    }
+
     override fun playTrack(track: AudioTrack) {
         playbackPort.setNeteaseTracks(_neteaseState.value.tracks)
         playbackPort.playTrack(track)
@@ -680,7 +788,7 @@ class NeteaseSessionCoordinator(
         playlistTracksLoadJob = null
         lyricsLoadJob?.cancel()
         lyricsLoadJob = null
-        activeLyricsSongId = null
+        activeLyricsKey = null
         started = false
     }
 

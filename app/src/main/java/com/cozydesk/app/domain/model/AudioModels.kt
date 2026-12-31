@@ -103,7 +103,10 @@ data class MusicPlayerState(
     val authorizedFolders: List<AuthorizedMusicFolder> = emptyList(),
     val selectedFolderUri: String? = null,
     val localTrackCount: Int = 0,
-    val activeQueueSize: Int = 0
+    val activeQueueSize: Int = 0,
+    val activeQueue: List<AudioTrack> = emptyList(),
+    val activeQueueIndex: Int = -1,
+    val priorityNextCount: Int = 0
 ) {
     val filteredPlaylist: List<AudioTrack>
         get() = if (selectedFolderUri.isNullOrBlank()) {

@@ -99,7 +99,11 @@ fun PureFullscreenOverlay(
 
     val currentTrack = musicState.currentTrack
     val isNeteaseTrack = currentTrack?.source == TrackSource.NETEASE
-    val shouldShowLyricsCard = effectiveStyle.enabled && isNeteaseTrack
+    val hasLocalLyrics = currentTrack?.source == TrackSource.LOCAL &&
+        currentLyrics != null &&
+        currentLyrics.lines.isNotEmpty()
+    val hasActiveLyricsSource = isNeteaseTrack || hasLocalLyrics
+    val shouldShowLyricsCard = effectiveStyle.enabled && hasActiveLyricsSource
 
     val statusText = remember(state.mode, state.isRunning, state.completedFocusInCycle) {
         when (state.mode) {
@@ -146,13 +150,13 @@ fun PureFullscreenOverlay(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val lyricsPillHighlighted = isLyricStylePanelOpen || (isNeteaseTrack && effectiveStyle.enabled)
-                val showHiddenRestoreLabel = isNeteaseTrack && !effectiveStyle.enabled
+                val lyricsPillHighlighted = isLyricStylePanelOpen || (hasActiveLyricsSource && effectiveStyle.enabled)
+                val showHiddenRestoreLabel = hasActiveLyricsSource && !effectiveStyle.enabled
                 DeskSurface(
                     onClick = {
                         val next = resolveLyricsPillAction(
                             isLyricsEnabled = effectiveStyle.enabled,
-                            isNeteaseTrack = isNeteaseTrack,
+                            isNeteaseTrack = hasActiveLyricsSource,
                             isPanelOpen = isLyricStylePanelOpen
                         )
                         if (next.enableLyrics) {
@@ -246,7 +250,7 @@ fun PureFullscreenOverlay(
                     LyricStylePanel(
                         style = effectiveStyle,
                         hasTranslation = currentLyrics?.hasTranslation == true,
-                        isNeteaseTrack = isNeteaseTrack,
+                        isNeteaseTrack = hasActiveLyricsSource,
                         activeAccent = activeAccent,
                         onFontSizePreview = { draggingFontSizeSp = it },
                         onFontSizeCommit = {
@@ -346,7 +350,7 @@ fun PureFullscreenOverlay(
                         LyricStylePanel(
                             style = effectiveStyle,
                             hasTranslation = currentLyrics?.hasTranslation == true,
-                            isNeteaseTrack = isNeteaseTrack,
+                            isNeteaseTrack = hasActiveLyricsSource,
                             activeAccent = activeAccent,
                             onFontSizePreview = { draggingFontSizeSp = it },
                             onFontSizeCommit = {

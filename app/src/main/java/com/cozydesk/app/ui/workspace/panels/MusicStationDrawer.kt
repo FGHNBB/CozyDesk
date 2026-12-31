@@ -36,9 +36,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +92,22 @@ fun MusicStationDrawer(
     val isNeteaseConnected = neteaseAccount.isLoggedIn ||
         neteaseAccount.isPublicUidOnly ||
         neteaseAccount.uid != null
+
+    var lowerTab by remember { mutableStateOf(DrawerLowerTab.PLAYLIST) }
+    var isLocalSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isNeteaseSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var neteaseSearchQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(neteaseState.selectedPlaylistId) {
+        neteaseSearchQuery = ""
+    }
+
+    LaunchedEffect(neteaseSearchQuery, neteaseState.selectedPlaylistId) {
+        if (neteaseSearchQuery.isNotBlank()) {
+            neteaseActions.ensureFullPlaylistLoadedForSearch()
+        }
+    }
 
     DeskSurface(
         modifier = modifier.fillMaxHeight(),
@@ -225,15 +243,38 @@ fun MusicStationDrawer(
                 )
             }
 
-            // === 下区：按当前音源展示本地歌单或网易云直连体验 ===
+            // === 下区：模式切换（「歌单」/「当前队列」）===
             item(key = "divider_playlist") {
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
             }
 
-            if (musicState.source == MusicSourceType.LOCAL) {
-                localMusicPlaylistSection(
+            item(key = "drawer_list_mode_toggle") {
+                DrawerListModeToggle(
+                    selectedTab = lowerTab,
+                    queueSize = musicState.activeQueue.size,
+                    onSelectTab = { lowerTab = it }
+                )
+            }
+
+            if (lowerTab == DrawerLowerTab.QUEUE) {
+                activePlaybackQueueSection(
                     musicState = musicState,
                     musicActions = musicActions
+                )
+            } else if (musicState.source == MusicSourceType.LOCAL) {
+                localMusicPlaylistSection(
+                    musicState = musicState,
+                    musicActions = musicActions,
+                    isSearchOpen = isLocalSearchOpen,
+                    searchQuery = localSearchQuery,
+                    onToggleSearch = {
+                        isLocalSearchOpen = !isLocalSearchOpen
+                        if (!isLocalSearchOpen) {
+                            localSearchQuery = ""
+                        }
+                    },
+                    onSearchQueryChange = { localSearchQuery = it },
+                    onClearSearch = { localSearchQuery = "" }
                 )
             } else {
                 neteaseDrawerSection(
@@ -241,7 +282,18 @@ fun MusicStationDrawer(
                     neteaseState = neteaseState,
                     isNeteaseConnected = isNeteaseConnected,
                     neteaseActions = neteaseActions,
-                    onOpenSettings = onOpenSettings
+                    onPlayNext = musicActions::playNext,
+                    onOpenSettings = onOpenSettings,
+                    isSearchOpen = isNeteaseSearchOpen,
+                    searchQuery = neteaseSearchQuery,
+                    onToggleSearch = {
+                        isNeteaseSearchOpen = !isNeteaseSearchOpen
+                        if (!isNeteaseSearchOpen) {
+                            neteaseSearchQuery = ""
+                        }
+                    },
+                    onSearchQueryChange = { neteaseSearchQuery = it },
+                    onClearSearch = { neteaseSearchQuery = "" }
                 )
             }
         }

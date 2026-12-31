@@ -19,11 +19,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +45,7 @@ import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.NeteasePlaylist
 import com.cozydesk.app.domain.model.NeteaseUiState
+import com.cozydesk.app.domain.model.PlaylistSearchFilter
 import com.cozydesk.app.ui.components.WarmAvatarImage
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -55,7 +59,13 @@ internal fun LazyListScope.neteaseDrawerSection(
     neteaseState: NeteaseUiState,
     isNeteaseConnected: Boolean,
     neteaseActions: NeteaseActions,
-    onOpenSettings: () -> Unit
+    onPlayNext: (AudioTrack) -> Unit = {},
+    onOpenSettings: () -> Unit,
+    isSearchOpen: Boolean = false,
+    searchQuery: String = "",
+    onToggleSearch: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onClearSearch: () -> Unit = {}
 ) {
     if (!isNeteaseConnected) {
         if (!neteaseState.errorMessage.isNullOrBlank()) {
@@ -145,39 +155,97 @@ internal fun LazyListScope.neteaseDrawerSection(
             }
         }
 
-        // 当前选中歌单标题与曲目计数
+        val selectedPlaylist = neteaseState.playlists
+            .firstOrNull { it.id == neteaseState.selectedPlaylistId }
+        val expectedTotalTracks = maxOf(
+            neteaseState.totalPlaylistTrackCount,
+            selectedPlaylist?.trackCount ?: 0
+        )
+        val displayedTracks = PlaylistSearchFilter.filterTracks(neteaseState.tracks, searchQuery)
+        val isFilteringBySearch = searchQuery.isNotBlank()
+        val showSearchAutoComplete = PlaylistSearchFilter.shouldShowAutoCompleteProgress(
+            query = searchQuery,
+            loadedCount = neteaseState.tracks.size,
+            totalCount = expectedTotalTracks,
+            isLoadingMore = neteaseState.isLoadingMoreTracks
+        )
+
+        // 当前选中歌单标题、搜歌折叠按钮与曲目计数
         item(key = "netease_tracks_header") {
             val deskColors = CozyDeskTheme.colors
-            val selectedName = neteaseState.playlists
-                .firstOrNull { it.id == neteaseState.selectedPlaylistId }
-                ?.name
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selectedName ?: "歌单曲目",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = deskColors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (
-                        neteaseState.isLoadingMoreTracks &&
-                        neteaseState.totalPlaylistTrackCount > neteaseState.tracks.size
+            val selectedName = selectedPlaylist?.name
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = selectedName ?: "歌单曲目",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = deskColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        onClick = onToggleSearch,
+                        modifier = Modifier.size(28.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (isSearchOpen || isFilteringBySearch) {
+                            deskColors.primaryAccent.copy(alpha = 0.18f)
+                        } else {
+                            deskColors.surfaceCardElevated.copy(alpha = 0.72f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSearchOpen || isFilteringBySearch) {
+                                deskColors.primaryAccent.copy(alpha = 0.50f)
+                            } else {
+                                deskColors.cardBorder
+                            }
+                        )
                     ) {
-                        "${neteaseState.tracks.size}/${neteaseState.totalPlaylistTrackCount} 首"
-                    } else {
-                        "${neteaseState.tracks.size} 首"
-                    },
-                    style = TabularNumberTextStyle.copy(
-                        fontSize = MaterialTheme.typography.labelSmall.fontSize
-                    ),
-                    color = deskColors.textSecondary
-                )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "搜索网易云歌单",
+                                tint = if (isSearchOpen || isFilteringBySearch) {
+                                    deskColors.primaryAccent
+                                } else {
+                                    deskColors.textSecondary
+                                },
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            isFilteringBySearch -> "${displayedTracks.size}/${neteaseState.tracks.size} 首"
+                            neteaseState.isLoadingMoreTracks &&
+                                expectedTotalTracks > neteaseState.tracks.size ->
+                                "${neteaseState.tracks.size}/$expectedTotalTracks 首"
+                            else -> "${neteaseState.tracks.size} 首"
+                        },
+                        style = TabularNumberTextStyle.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize
+                        ),
+                        color = deskColors.textSecondary
+                    )
+                }
+
+                if (isSearchOpen) {
+                    PlaylistSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        onClear = onClearSearch,
+                        placeholder = "搜索歌单内歌名或歌手…",
+                        autoCompleteLoaded = neteaseState.tracks.size,
+                        autoCompleteTotal = expectedTotalTracks,
+                        showAutoCompleteProgress = showSearchAutoComplete
+                    )
+                }
             }
         }
 
@@ -206,9 +274,16 @@ internal fun LazyListScope.neteaseDrawerSection(
                     )
                 }
             }
+        } else if (displayedTracks.isEmpty() && isFilteringBySearch) {
+            item(key = "netease_search_empty") {
+                EmptySearchMatchCard(
+                    query = searchQuery,
+                    onClearSearch = onClearSearch
+                )
+            }
         } else {
             itemsIndexed(
-                items = neteaseState.tracks,
+                items = displayedTracks,
                 key = { index, track -> "netease_${track.neteaseId ?: track.id}_$index" }
             ) { index, track ->
                 val isCurrent = musicState.currentTrack?.let { current ->
@@ -220,15 +295,16 @@ internal fun LazyListScope.neteaseDrawerSection(
                     track = track,
                     isCurrent = isCurrent,
                     isPlaying = isCurrent && musicState.isPlaying,
-                    onClick = { neteaseActions.playTrack(track) }
+                    onClick = { neteaseActions.playTrack(track) },
+                    onPlayNext = { onPlayNext(track) }
                 )
             }
-            if (neteaseState.isLoadingMoreTracks) {
+            if (neteaseState.isLoadingMoreTracks && !showSearchAutoComplete) {
                 item(key = "netease_tracks_loading_more") {
                     val message = if (
-                        neteaseState.totalPlaylistTrackCount > neteaseState.tracks.size
+                        expectedTotalTracks > neteaseState.tracks.size
                     ) {
-                        "正在后台加载剩余曲目 (${neteaseState.tracks.size}/${neteaseState.totalPlaylistTrackCount})…"
+                        "正在后台加载剩余曲目 (${neteaseState.tracks.size}/$expectedTotalTracks)…"
                     } else {
                         "正在后台加载剩余曲目…"
                     }
@@ -626,7 +702,8 @@ private fun NeteaseTrackRow(
     track: AudioTrack,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onPlayNext: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
     val bgColor = if (isCurrent) {
@@ -723,6 +800,24 @@ private fun NeteaseTrackRow(
                 ),
                 color = if (isCurrent) deskColors.primaryAccent else deskColors.textSecondary
             )
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Surface(
+                onClick = onPlayNext,
+                modifier = Modifier.size(30.dp),
+                shape = CircleShape,
+                color = Color.Transparent
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "下一首播放",
+                        tint = deskColors.textSecondary.copy(alpha = 0.82f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
         }
     }
 }

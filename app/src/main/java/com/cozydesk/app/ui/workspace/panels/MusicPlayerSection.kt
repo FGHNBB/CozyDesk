@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -74,6 +76,7 @@ import com.cozydesk.app.domain.model.AudioTrack
 import com.cozydesk.app.domain.model.MusicPlayerState
 import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.PlaybackRepeatMode
+import com.cozydesk.app.domain.model.PlaylistSearchFilter
 import com.cozydesk.app.domain.model.formatAudioDuration
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
 import com.cozydesk.app.ui.theme.CozyDeskTheme
@@ -425,9 +428,16 @@ internal fun MusicPlayerSection(
  */
 internal fun LazyListScope.localMusicPlaylistSection(
     musicState: MusicPlayerState,
-    musicActions: MusicActions
+    musicActions: MusicActions,
+    isSearchOpen: Boolean = false,
+    searchQuery: String = "",
+    onToggleSearch: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onClearSearch: () -> Unit = {}
 ) {
-    val filteredTracks = musicState.filteredPlaylist
+    val folderFilteredTracks = musicState.filteredPlaylist
+    val displayedTracks = PlaylistSearchFilter.filterTracks(folderFilteredTracks, searchQuery)
+    val isFilteringBySearch = searchQuery.isNotBlank()
 
     item(key = "playlist_header") {
         val deskColors = CozyDeskTheme.colors
@@ -437,13 +447,52 @@ internal fun LazyListScope.localMusicPlaylistSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "本地歌单 (${filteredTracks.size})",
+                    text = if (isFilteringBySearch) {
+                        "本地歌单 (${displayedTracks.size}/${folderFilteredTracks.size})"
+                    } else {
+                        "本地歌单 (${folderFilteredTracks.size})"
+                    },
                     style = TabularNumberTextStyle.copy(
                         fontSize = MaterialTheme.typography.titleSmall.fontSize
                     ),
                     color = deskColors.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
+
+                // 歌单内搜歌折叠按钮
+                Surface(
+                    onClick = onToggleSearch,
+                    modifier = Modifier.size(28.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isSearchOpen || isFilteringBySearch) {
+                        deskColors.primaryAccent.copy(alpha = 0.18f)
+                    } else {
+                        deskColors.surfaceCardElevated.copy(alpha = 0.72f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSearchOpen || isFilteringBySearch) {
+                            deskColors.primaryAccent.copy(alpha = 0.50f)
+                        } else {
+                            deskColors.cardBorder
+                        }
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "搜索本地歌单",
+                            tint = if (isSearchOpen || isFilteringBySearch) {
+                                deskColors.primaryAccent
+                            } else {
+                                deskColors.textSecondary
+                            },
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 // 次要按钮：导入单曲
                 Surface(
@@ -498,6 +547,15 @@ internal fun LazyListScope.localMusicPlaylistSection(
                         )
                     }
                 }
+            }
+
+            if (isSearchOpen) {
+                PlaylistSearchBar(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    onClear = onClearSearch,
+                    placeholder = "搜索本地曲名或歌手…"
+                )
             }
 
             // 文件夹筛选横向胶囊（已授权目录 >= 1 时显示）
@@ -557,7 +615,7 @@ internal fun LazyListScope.localMusicPlaylistSection(
         }
     }
 
-    if (filteredTracks.isEmpty() && !musicState.isScanning) {
+    if (folderFilteredTracks.isEmpty() && !musicState.isScanning) {
         item(key = "playlist_empty") {
             EmptyLocalPlaylistCard(
                 hasAuthorizedFolders = musicState.authorizedFolders.isNotEmpty(),
@@ -565,9 +623,16 @@ internal fun LazyListScope.localMusicPlaylistSection(
                 onImportSingleFiles = musicActions::importSingleMusicFiles
             )
         }
+    } else if (displayedTracks.isEmpty() && isFilteringBySearch) {
+        item(key = "local_search_empty") {
+            EmptySearchMatchCard(
+                query = searchQuery,
+                onClearSearch = onClearSearch
+            )
+        }
     } else {
         itemsIndexed(
-            items = filteredTracks,
+            items = displayedTracks,
             key = { index, track -> "${track.id}_${track.uri}_$index" }
         ) { index, track ->
             val isCurrent = musicState.currentTrack?.let { current ->
@@ -579,6 +644,7 @@ internal fun LazyListScope.localMusicPlaylistSection(
                 isCurrent = isCurrent,
                 isPlaying = isCurrent && musicState.isPlaying,
                 onClick = { musicActions.playTrack(track) },
+                onPlayNext = { musicActions.playNext(track) },
                 onDelete = { musicActions.deleteLocalTrack(track) }
             )
         }
@@ -736,6 +802,7 @@ private fun LocalTrackRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
+    onPlayNext: () -> Unit,
     onDelete: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -815,8 +882,24 @@ private fun LocalTrackRow(
             Spacer(modifier = Modifier.width(4.dp))
 
             Surface(
+                onClick = onPlayNext,
+                modifier = Modifier.size(30.dp),
+                shape = CircleShape,
+                color = Color.Transparent
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "下一首播放",
+                        tint = deskColors.textSecondary.copy(alpha = 0.82f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            Surface(
                 onClick = onDelete,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(30.dp),
                 shape = CircleShape,
                 color = Color.Transparent
             ) {

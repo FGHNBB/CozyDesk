@@ -16,8 +16,11 @@ import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
 import com.cozydesk.app.data.repository.LocalCalendarClock
+import com.cozydesk.app.data.repository.LocalLyricsReader
 import com.cozydesk.app.data.repository.LocalMusicRepository
+import com.cozydesk.app.data.repository.LyricsDiskCache
 import com.cozydesk.app.data.repository.NeteaseRepository
+import java.io.File
 import com.cozydesk.app.data.repository.TaskRepository
 import com.cozydesk.app.data.repository.UserPreferencesRepository
 import com.cozydesk.app.domain.contract.NeteaseDataSource
@@ -121,10 +124,19 @@ class AppContainer(context: Context) {
         )
     }
 
+    val lyricsDiskCache: LyricsDiskCache by lazy {
+        LyricsDiskCache(File(appContext.filesDir, LyricsDiskCache.CACHE_DIR_NAME))
+    }
+
+    val localLyricsReader: LocalLyricsReader by lazy {
+        LocalLyricsReader(appContext)
+    }
+
     val neteaseRepository: NeteaseRepository by lazy {
         NeteaseRepository(
             dataSource = neteaseDataSource,
-            preferencesRepository = userPreferencesRepository
+            preferencesRepository = userPreferencesRepository,
+            lyricsDiskCache = lyricsDiskCache
         )
     }
 
