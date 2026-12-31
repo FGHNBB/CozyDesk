@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-28T11:43:22Z",
-  "updated_at": "2026-12-31T14:57:39Z",
+  "updated_at": "2026-12-31T15:09:43Z",
   "files": {
     ".agents/plugins/aoci/mcp_config.json": {
       "role": "index",
@@ -95,9 +95,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "67ca06ae8bfbee38f0a3261fe99ebf9d3e01c0df1d7b090320037b17bcc36a4e",
-      "size": 102891,
-      "normalized_sha256": "67ca06ae8bfbee38f0a3261fe99ebf9d3e01c0df1d7b090320037b17bcc36a4e"
+      "sha256": "b7c74791a38a088b1dc16ed0b3bcfd0f05dd4cf19c1581382a32bca1397d38c0",
+      "size": 102929,
+      "normalized_sha256": "b7c74791a38a088b1dc16ed0b3bcfd0f05dd4cf19c1581382a32bca1397d38c0"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -113,9 +113,9 @@
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "ab785f00c730cfc2375bd0dd984fed5e12106d3d9480711c8d3a470f723ea4bc",
+      "sha256": "11aac7297e48c78c3c4dd11130491f01a2bbc89140243ad632c63baca8dee8c1",
       "size": 5010,
-      "normalized_sha256": "ab785f00c730cfc2375bd0dd984fed5e12106d3d9480711c8d3a470f723ea4bc"
+      "normalized_sha256": "11aac7297e48c78c3c4dd11130491f01a2bbc89140243ad632c63baca8dee8c1"
     },
     "app/proguard-rules.pro": {
       "role": "index",
@@ -767,9 +767,9 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/SettingsFullView.kt": {
       "role": "index",
-      "sha256": "f38b4fea390099b4d7932aadc33f2c3bba77258c28735b85e90b7ab3bf4a4265",
-      "size": 34416,
-      "normalized_sha256": "f38b4fea390099b4d7932aadc33f2c3bba77258c28735b85e90b7ab3bf4a4265"
+      "sha256": "9024e9b323d160a4d73cd75c760fc5d5f784f810cea6286c94d68c66d7fd39e2",
+      "size": 34120,
+      "normalized_sha256": "9024e9b323d160a4d73cd75c760fc5d5f784f810cea6286c94d68c66d7fd39e2"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/SettingsNeteaseSection.kt": {
       "role": "index",
@@ -779,9 +779,9 @@
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/SettingsSceneWallpaperSection.kt": {
       "role": "index",
-      "sha256": "dca528d7c70795006e37d8c4a01e501fe7fba5d1d9d5be030593d9e9cb7e6f37",
-      "size": 18027,
-      "normalized_sha256": "dca528d7c70795006e37d8c4a01e501fe7fba5d1d9d5be030593d9e9cb7e6f37"
+      "sha256": "73200ccc01456354fcf5e4ce5b369d0788d63f706d36358ca818c0917cb08fdb",
+      "size": 11382,
+      "normalized_sha256": "73200ccc01456354fcf5e4ce5b369d0788d63f706d36358ca818c0917cb08fdb"
     },
     "app/src/main/java/com/cozydesk/app/ui/workspace/panels/SleepTimerDialog.kt": {
       "role": "index",
