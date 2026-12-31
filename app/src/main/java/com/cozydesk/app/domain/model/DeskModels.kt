@@ -70,34 +70,11 @@ enum class DeskScene(
 }
 
 /**
- * 工作台四大核心模块化卡片类型。
- */
-enum class DeskCardType(
-    val title: String,
-    val description: String
-) {
-    POMODORO("番茄专注", "倒计时与专注节律"),
-    PLANNER("今日计划", "学习待办与番茄联动"),
-    MUSIC("书桌音乐", "本地文件夹 / 网易云双源"),
-    WHITE_NOISE("白噪音混音", "多音轨氛围自由叠加")
-}
-
-/**
- * 单张卡片的展示状态（显隐 + 展开/收起）。
- */
-data class CardUiState(
-    val isVisible: Boolean = true,
-    val isExpanded: Boolean = true
-)
-
-/**
  * 用户持久化偏好配置（DataStore Preferences 映射）。
  */
 data class UserPreferences(
     val isNightMode: Boolean = false,
     val keepScreenOn: Boolean = true,
-    val visibleCards: Set<DeskCardType> = DeskCardType.entries.toSet(),
-    val collapsedCards: Set<DeskCardType> = emptySet(),
     val focusMinutes: Int = 25,
     val shortBreakMinutes: Int = 5,
     val longBreakMinutes: Int = 15,
@@ -158,13 +135,6 @@ data class UserPreferences(
 
     val hasNeteaseCookie: Boolean
         get() = !neteaseCookies["MUSIC_U"].isNullOrBlank()
-
-    fun toCardStates(): Map<DeskCardType, CardUiState> = DeskCardType.entries.associateWith { type ->
-        CardUiState(
-            isVisible = type in visibleCards,
-            isExpanded = type !in collapsedCards
-        )
-    }
 }
 
 /**
@@ -256,30 +226,6 @@ enum class MusicSourceType(val label: String) {
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NETEASE
     }
 }
-
-/**
- * 音乐播放器占位状态（Phase 3 接入 Media3）。
- */
-data class MusicPlayerPreviewState(
-    val source: MusicSourceType = MusicSourceType.NETEASE,
-    val trackTitle: String = "午后红茶与旧书页 (Lo-Fi)",
-    val artistName: String = "CozyDesk 书桌精选",
-    val isPlaying: Boolean = false,
-    val progress: Float = 0.36f,
-    val currentTimeText: String = "01:24",
-    val durationText: String = "03:52"
-)
-
-/**
- * 白噪音音轨占位模型（Phase 3 接入 Media3 多音轨无缝混音）。
- */
-data class WhiteNoiseChannelPreview(
-    val id: String,
-    val name: String,
-    val rawResName: String,
-    val isActive: Boolean = false,
-    val volume: Float = 0.65f
-)
 
 /**
  * 全屏歌词字体族预设。

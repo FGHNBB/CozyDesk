@@ -151,7 +151,21 @@ data class BackupPreferences(
     val musicVolume: Float = 0.8f,
     val whiteNoiseMasterVolume: Float = 0.7f,
     val enabledWhiteNoises: Set<String> = emptySet(),
-    val whiteNoiseVolumes: Map<String, Float> = emptyMap()
+    val whiteNoiseVolumes: Map<String, Float> = emptyMap(),
+    // 非敏感扩展偏好（均带默认值，100% 兼容旧版 v1 备份 JSON）
+    val neteaseQualityLevel: String = NeteaseQualityLevel.HIGHER.apiValue,
+    val skipVipPreview: Boolean = true,
+    val defaultMusicSource: String = MusicSourceType.NETEASE.name,
+    val lyricEnabled: Boolean = true,
+    val lyricShowBilingual: Boolean = true,
+    val lyricFontSizeSp: Float = LyricStyleConfig.DEFAULT_FONT_SIZE_SP,
+    val lyricFontFamily: String = LyricFontFamily.DEFAULT.name,
+    val lyricColorPreset: String = LyricColorPreset.THEME_PRIMARY.name,
+    val lyricFontWeight: String = LyricFontWeight.MEDIUM.name,
+    val lyricAlpha: Float = LyricStyleConfig.DEFAULT_ALPHA,
+    val whiteNoisePresets: List<WhiteNoisePresetSlot> = WhiteNoisePresetSlot.emptySlots(),
+    val activeWhiteNoisePresetSlot: Int? = null,
+    val lastWhiteNoiseToggleSnapshot: WhiteNoiseSnapshot? = null
 )
 
 /**

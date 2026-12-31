@@ -15,11 +15,20 @@ import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.BackupTask
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.LyricColorPreset
+import com.cozydesk.app.domain.model.LyricFontFamily
+import com.cozydesk.app.domain.model.LyricFontWeight
+import com.cozydesk.app.domain.model.LyricStyleConfig
+import com.cozydesk.app.domain.model.MusicSourceType
+import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.ThemeMode
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
+import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -52,28 +61,91 @@ object BackupCodec {
     }
 
     /**
-     * 仅提取 15 个非敏感用户偏好字段，严格排除 Cookie、账号信息、壁纸路径与 SAF 目录凭证。
+     * 统一清洗与钳位全部非敏感可备份偏好字段（导出与恢复共用唯一权威映射）。
+     * 仅允许 4 个内置场景 ID；自定义壁纸或未知 ID 自动回退为对应亮/暗内置场景 ID。
      */
-    fun toBackupPreferences(prefs: UserPreferences): BackupPreferences {
-        val effectiveNight = prefs.themeMode == ThemeMode.NIGHT
-        val safeSceneId = sanitizeBuiltInSceneId(prefs.selectedSceneId, effectiveNight)
-        val safeScene = DeskScene.fromId(safeSceneId, fallbackIsNight = effectiveNight)
+    fun sanitizeBackupPreferences(backup: BackupPreferences): BackupPreferences {
+        val safeSceneId = sanitizeBuiltInSceneId(backup.selectedSceneId, backup.isNightMode)
+        val safeScene = DeskScene.fromId(safeSceneId, fallbackIsNight = backup.isNightMode)
+        val safeLyric = LyricStyleConfig(
+            enabled = backup.lyricEnabled,
+            showBilingual = backup.lyricShowBilingual,
+            fontSizeSp = backup.lyricFontSizeSp,
+            fontFamily = LyricFontFamily.fromName(backup.lyricFontFamily),
+            colorPreset = LyricColorPreset.fromName(backup.lyricColorPreset),
+            fontWeight = LyricFontWeight.fromName(backup.lyricFontWeight),
+            alpha = backup.lyricAlpha
+        ).sanitized()
+
         return BackupPreferences(
             isNightMode = safeScene.defaultIsNight,
             selectedSceneId = safeScene.id,
-            keepScreenOn = prefs.keepScreenOn,
-            staticBackgroundPowerSave = prefs.staticBackgroundPowerSave,
-            focusMinutes = prefs.focusMinutes.coerceIn(1, 180),
-            shortBreakMinutes = prefs.shortBreakMinutes.coerceIn(1, 60),
-            longBreakMinutes = prefs.longBreakMinutes.coerceIn(1, 90),
-            enableSoundAlert = prefs.enableSoundAlert,
-            enableVibration = prefs.enableVibration,
-            isNavRailCollapsed = prefs.isNavRailCollapsed,
-            isMusicDrawerOpen = prefs.isMusicDrawerOpen,
-            musicVolume = sanitizeUnitFloat(prefs.musicVolume, fallback = 0.8f),
-            whiteNoiseMasterVolume = sanitizeUnitFloat(prefs.whiteNoiseMasterVolume, fallback = 0.7f),
-            enabledWhiteNoises = sanitizeWhiteNoiseIds(prefs.enabledWhiteNoises),
-            whiteNoiseVolumes = sanitizeWhiteNoiseVolumes(prefs.whiteNoiseVolumes)
+            keepScreenOn = backup.keepScreenOn,
+            staticBackgroundPowerSave = backup.staticBackgroundPowerSave,
+            focusMinutes = backup.focusMinutes.coerceIn(1, 180),
+            shortBreakMinutes = backup.shortBreakMinutes.coerceIn(1, 60),
+            longBreakMinutes = backup.longBreakMinutes.coerceIn(1, 90),
+            enableSoundAlert = backup.enableSoundAlert,
+            enableVibration = backup.enableVibration,
+            isNavRailCollapsed = backup.isNavRailCollapsed,
+            isMusicDrawerOpen = backup.isMusicDrawerOpen,
+            musicVolume = sanitizeUnitFloat(backup.musicVolume, fallback = 0.8f),
+            whiteNoiseMasterVolume = sanitizeUnitFloat(backup.whiteNoiseMasterVolume, fallback = 0.7f),
+            enabledWhiteNoises = sanitizeWhiteNoiseIds(backup.enabledWhiteNoises),
+            whiteNoiseVolumes = sanitizeWhiteNoiseVolumes(backup.whiteNoiseVolumes),
+            neteaseQualityLevel = NeteaseQualityLevel.fromApiValue(backup.neteaseQualityLevel).apiValue,
+            skipVipPreview = backup.skipVipPreview,
+            defaultMusicSource = MusicSourceType.fromName(backup.defaultMusicSource).name,
+            lyricEnabled = safeLyric.enabled,
+            lyricShowBilingual = safeLyric.showBilingual,
+            lyricFontSizeSp = safeLyric.fontSizeSp,
+            lyricFontFamily = safeLyric.fontFamily.name,
+            lyricColorPreset = safeLyric.colorPreset.name,
+            lyricFontWeight = safeLyric.fontWeight.name,
+            lyricAlpha = safeLyric.alpha,
+            whiteNoisePresets = WhiteNoisePresetSlot.sanitizeList(backup.whiteNoisePresets),
+            activeWhiteNoisePresetSlot = backup.activeWhiteNoisePresetSlot
+                ?.takeIf { it in 0 until WhiteNoisePresetSlot.SLOT_COUNT },
+            lastWhiteNoiseToggleSnapshot = backup.lastWhiteNoiseToggleSnapshot?.sanitized()
+        )
+    }
+
+    /**
+     * 仅提取非敏感用户偏好字段，严格排除 Cookie、账号信息、壁纸路径/暗角/深色设置、当前任务 ID 与 SAF 目录凭证。
+     */
+    fun toBackupPreferences(prefs: UserPreferences): BackupPreferences {
+        val effectiveNight = prefs.themeMode == ThemeMode.NIGHT
+        return sanitizeBackupPreferences(
+            BackupPreferences(
+                isNightMode = effectiveNight,
+                selectedSceneId = prefs.selectedSceneId,
+                keepScreenOn = prefs.keepScreenOn,
+                staticBackgroundPowerSave = prefs.staticBackgroundPowerSave,
+                focusMinutes = prefs.focusMinutes,
+                shortBreakMinutes = prefs.shortBreakMinutes,
+                longBreakMinutes = prefs.longBreakMinutes,
+                enableSoundAlert = prefs.enableSoundAlert,
+                enableVibration = prefs.enableVibration,
+                isNavRailCollapsed = prefs.isNavRailCollapsed,
+                isMusicDrawerOpen = prefs.isMusicDrawerOpen,
+                musicVolume = prefs.musicVolume,
+                whiteNoiseMasterVolume = prefs.whiteNoiseMasterVolume,
+                enabledWhiteNoises = prefs.enabledWhiteNoises,
+                whiteNoiseVolumes = prefs.whiteNoiseVolumes,
+                neteaseQualityLevel = prefs.neteaseQualityLevel,
+                skipVipPreview = prefs.skipVipPreview,
+                defaultMusicSource = prefs.defaultMusicSource.name,
+                lyricEnabled = prefs.lyricStyle.enabled,
+                lyricShowBilingual = prefs.lyricStyle.showBilingual,
+                lyricFontSizeSp = prefs.lyricStyle.fontSizeSp,
+                lyricFontFamily = prefs.lyricStyle.fontFamily.name,
+                lyricColorPreset = prefs.lyricStyle.colorPreset.name,
+                lyricFontWeight = prefs.lyricStyle.fontWeight.name,
+                lyricAlpha = prefs.lyricStyle.alpha,
+                whiteNoisePresets = prefs.whiteNoisePresets,
+                activeWhiteNoisePresetSlot = prefs.activeWhiteNoisePresetSlot,
+                lastWhiteNoiseToggleSnapshot = prefs.lastWhiteNoiseToggleSnapshot
+            )
         )
     }
 
@@ -180,56 +252,16 @@ class BackupRepository(
     suspend fun importBackupJson(
         rawJson: String,
         mode: BackupRestoreMode
-    ): Result<BackupRestoreResult> {
-        val payload = decodeAndValidatePayload(rawJson).getOrElse { return Result.failure(it) }
-
-        return try {
-            val stats = database.withTransaction {
-                when (mode) {
-                    BackupRestoreMode.REPLACE_ALL -> restoreReplaceAll(payload)
-                    BackupRestoreMode.MERGE_DEDUPLICATE -> restoreMergeDeduplicate(payload)
-                }
-            }
-
-            userPreferencesRepository.applyBackupPreferences(payload.preferences)
-
-            val summary = buildString {
-                append("已通过")
-                append(mode.label)
-                append("导入 ")
-                append(stats.importedTaskCount)
-                append(" 条任务、")
-                append(stats.importedSessionCount)
-                append(" 条专注记录、")
-                append(stats.importedCheckInCount)
-                append(" 条打卡记录")
-                if (stats.skippedDuplicateCount > 0) {
-                    append("，跳过 ")
-                    append(stats.skippedDuplicateCount)
-                    append(" 条重复或较旧记录")
-                }
-                append("，并已恢复非敏感偏好设置。")
-            }
-
-            Result.success(
-                BackupRestoreResult(
-                    mode = mode,
-                    importedTaskCount = stats.importedTaskCount,
-                    importedSessionCount = stats.importedSessionCount,
-                    importedCheckInCount = stats.importedCheckInCount,
-                    skippedDuplicateCount = stats.skippedDuplicateCount,
-                    restoredPreferences = true,
-                    summaryMessage = summary
-                )
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(
-                IllegalStateException("恢复备份失败，数据库已回滚：${e.message ?: "未知错误"}", e)
-            )
-        }
-    }
+    ): Result<BackupRestoreResult> = importBackupJsonWithStore(
+        rawJson = rawJson,
+        mode = mode,
+        store = RoomBackupStoreAdapter(
+            database = database,
+            userPreferencesRepository = userPreferencesRepository,
+            replaceAll = ::restoreReplaceAll,
+            mergeDeduplicate = ::restoreMergeDeduplicate
+        )
+    )
 
     private suspend fun restoreReplaceAll(payload: BackupPayload): RestoreCounts {
         val taskDao = database.taskDao()
@@ -422,10 +454,144 @@ class BackupRepository(
         val completedAt: Long
     )
 
-    private data class RestoreCounts(
+    internal data class RestoreCounts(
         val importedTaskCount: Int,
         val importedSessionCount: Int,
         val importedCheckInCount: Int,
         val skippedDuplicateCount: Int
     )
+
+    internal interface BackupStoreAdapter {
+        suspend fun snapshotPreferences(): BackupPreferences
+        suspend fun applyPreferences(preferences: BackupPreferences)
+        suspend fun restoreDatabase(payload: BackupPayload, mode: BackupRestoreMode): RestoreCounts
+    }
+
+    private class RoomBackupStoreAdapter(
+        private val database: CozyDeskDatabase,
+        private val userPreferencesRepository: UserPreferencesRepository,
+        private val replaceAll: suspend (BackupPayload) -> RestoreCounts,
+        private val mergeDeduplicate: suspend (BackupPayload) -> RestoreCounts
+    ) : BackupStoreAdapter {
+        override suspend fun snapshotPreferences(): BackupPreferences =
+            userPreferencesRepository.snapshotBackupPreferences()
+
+        override suspend fun applyPreferences(preferences: BackupPreferences) {
+            userPreferencesRepository.applyBackupPreferences(preferences)
+        }
+
+        override suspend fun restoreDatabase(
+            payload: BackupPayload,
+            mode: BackupRestoreMode
+        ): RestoreCounts = database.withTransaction {
+            when (mode) {
+                BackupRestoreMode.REPLACE_ALL -> replaceAll(payload)
+                BackupRestoreMode.MERGE_DEDUPLICATE -> mergeDeduplicate(payload)
+            }
+        }
+    }
+
+    companion object {
+        /**
+         * 跨存储原子恢复协议（纯 JVM 可测）：
+         * 1. 先抓取当前非敏感偏好快照；
+         * 2. 再原子写入清洗后的非敏感偏好（若失败则数据库完全未被修改）；
+         * 3. 最后执行 Room 事务恢复；若失败或取消，在 `NonCancellable` 中回滚偏好快照并准确报告结果。
+         */
+        internal suspend fun importBackupJsonWithStore(
+            rawJson: String,
+            mode: BackupRestoreMode,
+            store: BackupStoreAdapter
+        ): Result<BackupRestoreResult> {
+            val payload = BackupCodec.decodeAndValidatePayload(rawJson).getOrElse {
+                return Result.failure(it)
+            }
+            val sanitizedPrefs = BackupCodec.sanitizeBackupPreferences(payload.preferences)
+
+            val prefSnapshot = try {
+                store.snapshotPreferences()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return Result.failure(
+                    IllegalStateException(
+                        "读取当前偏好快照失败，数据库与偏好设置未被修改：${e.message ?: "未知错误"}",
+                        e
+                    )
+                )
+            }
+
+            try {
+                store.applyPreferences(sanitizedPrefs)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return Result.failure(
+                    IllegalStateException(
+                        "恢复偏好设置失败，数据库未被修改：${e.message ?: "未知错误"}",
+                        e
+                    )
+                )
+            }
+
+            val stats = try {
+                store.restoreDatabase(payload, mode)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    runCatching { store.applyPreferences(prefSnapshot) }
+                }
+                throw e
+            } catch (e: Exception) {
+                val rollbackError = withContext(NonCancellable) {
+                    runCatching { store.applyPreferences(prefSnapshot) }.exceptionOrNull()
+                }
+                return if (rollbackError == null) {
+                    Result.failure(
+                        IllegalStateException(
+                            "恢复备份失败，数据库与偏好设置均已回滚：${e.message ?: "未知错误"}",
+                            e
+                        )
+                    )
+                } else {
+                    e.addSuppressed(rollbackError)
+                    Result.failure(
+                        IllegalStateException(
+                            "恢复备份失败，数据库已回滚，但偏好设置回滚失败（${rollbackError.message ?: "未知错误"}）：${e.message ?: "未知错误"}",
+                            e
+                        )
+                    )
+                }
+            }
+
+            val summary = buildString {
+                append("已通过")
+                append(mode.label)
+                append("导入 ")
+                append(stats.importedTaskCount)
+                append(" 条任务、")
+                append(stats.importedSessionCount)
+                append(" 条专注记录、")
+                append(stats.importedCheckInCount)
+                append(" 条打卡记录")
+                if (stats.skippedDuplicateCount > 0) {
+                    append("，跳过 ")
+                    append(stats.skippedDuplicateCount)
+                    append(" 条重复或较旧记录")
+                }
+                append("，并已恢复非敏感偏好设置。")
+            }
+
+            return Result.success(
+                BackupRestoreResult(
+                    mode = mode,
+                    importedTaskCount = stats.importedTaskCount,
+                    importedSessionCount = stats.importedSessionCount,
+                    importedCheckInCount = stats.importedCheckInCount,
+                    skippedDuplicateCount = stats.skippedDuplicateCount,
+                    restoredPreferences = true,
+                    summaryMessage = summary
+                )
+            )
+        }
+    }
 }

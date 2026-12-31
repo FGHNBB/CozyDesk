@@ -15,7 +15,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.cozydesk.app.data.local.CookieCipher
 import com.cozydesk.app.data.local.KeystoreCookieCipher
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
-import com.cozydesk.app.domain.model.DeskCardType
+import com.cozydesk.app.domain.model.BackupPreferences
 import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.LyricColorPreset
 import com.cozydesk.app.domain.model.LyricFontFamily
@@ -64,8 +64,6 @@ class UserPreferencesRepository(
     private object Keys {
         val IS_NIGHT_MODE = booleanPreferencesKey("is_night_mode")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
-        val VISIBLE_CARDS = stringSetPreferencesKey("visible_cards")
-        val COLLAPSED_CARDS = stringSetPreferencesKey("collapsed_cards")
         val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
         val SHORT_BREAK_MINUTES = intPreferencesKey("short_break_minutes")
         val LONG_BREAK_MINUTES = intPreferencesKey("long_break_minutes")
@@ -124,15 +122,6 @@ class UserPreferencesRepository(
             }
         }
         .map { prefs ->
-            val defaultVisible = DeskCardType.entries.map { it.name }.toSet()
-            val visibleCards = (prefs[Keys.VISIBLE_CARDS] ?: defaultVisible)
-                .mapNotNull { name -> DeskCardType.entries.firstOrNull { it.name == name } }
-                .toSet()
-
-            val collapsedCards = (prefs[Keys.COLLAPSED_CARDS] ?: emptySet())
-                .mapNotNull { name -> DeskCardType.entries.firstOrNull { it.name == name } }
-                .toSet()
-
             val activeTaskId = prefs[Keys.ACTIVE_FOCUS_TASK_ID]?.takeIf { it > 0L }
             val whiteNoiseVolumes = parseWhiteNoiseVolumes(prefs[Keys.WHITE_NOISE_VOLUMES])
             val neteaseCookies = decodeNeteaseCookies(prefs[Keys.NETEASE_COOKIES])
@@ -168,8 +157,6 @@ class UserPreferencesRepository(
             UserPreferences(
                 isNightMode = prefs[Keys.IS_NIGHT_MODE] ?: false,
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
-                visibleCards = visibleCards,
-                collapsedCards = collapsedCards,
                 focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 180),
                 shortBreakMinutes = (prefs[Keys.SHORT_BREAK_MINUTES] ?: 5).coerceIn(1, 60),
                 longBreakMinutes = (prefs[Keys.LONG_BREAK_MINUTES] ?: 15).coerceIn(1, 90),
@@ -271,30 +258,6 @@ class UserPreferencesRepository(
 
     suspend fun setKeepScreenOn(keepOn: Boolean) {
         dataStore.edit { it[Keys.KEEP_SCREEN_ON] = keepOn }
-    }
-
-    suspend fun setCardVisible(cardType: DeskCardType, visible: Boolean) {
-        dataStore.edit { prefs ->
-            val current = (prefs[Keys.VISIBLE_CARDS]
-                ?: DeskCardType.entries.map { it.name }.toSet()).toMutableSet()
-            if (visible) current.add(cardType.name) else current.remove(cardType.name)
-            prefs[Keys.VISIBLE_CARDS] = current
-        }
-    }
-
-    suspend fun setCardExpanded(cardType: DeskCardType, expanded: Boolean) {
-        dataStore.edit { prefs ->
-            val current = (prefs[Keys.COLLAPSED_CARDS] ?: emptySet()).toMutableSet()
-            if (expanded) current.remove(cardType.name) else current.add(cardType.name)
-            prefs[Keys.COLLAPSED_CARDS] = current
-        }
-    }
-
-    suspend fun restoreAllCards() {
-        dataStore.edit { prefs ->
-            prefs[Keys.VISIBLE_CARDS] = DeskCardType.entries.map { it.name }.toSet()
-            prefs[Keys.COLLAPSED_CARDS] = emptySet()
-        }
     }
 
     suspend fun setFocusMinutes(minutes: Int) {
@@ -549,34 +512,58 @@ class UserPreferencesRepository(
     }
 
     /**
-     * 仅恢复 15 项非敏感偏好设置；绝不读写或覆盖网易云 Cookie/账号、自定义壁纸路径及 SAF 授权目录。
+     * 抓取当前全部非敏感可备份偏好快照（严格排除 Cookie、账号、壁纸与 SAF 授权目录）。
      */
-    suspend fun applyBackupPreferences(backup: com.cozydesk.app.domain.model.BackupPreferences) {
-        val safeSceneId = BackupCodec.sanitizeBuiltInSceneId(
-            selectedSceneId = backup.selectedSceneId,
-            isNightMode = backup.isNightMode
-        )
-        val safeScene = DeskScene.fromId(safeSceneId, fallbackIsNight = backup.isNightMode)
-        val safeEnabledNoises = BackupCodec.sanitizeWhiteNoiseIds(backup.enabledWhiteNoises)
-        val safeNoiseVolumes = BackupCodec.sanitizeWhiteNoiseVolumes(backup.whiteNoiseVolumes)
+    suspend fun snapshotBackupPreferences(): BackupPreferences =
+        BackupCodec.toBackupPreferences(preferencesFlow.first())
+
+    /**
+     * 仅恢复非敏感偏好设置（统一委托 [BackupCodec.sanitizeBackupPreferences] 清洗与钳位）；
+     * 绝不读写或覆盖网易云 Cookie/账号、自定义壁纸路径/暗角/深色选项、当前专注任务 ID 及 SAF 授权目录。
+     */
+    suspend fun applyBackupPreferences(backup: BackupPreferences) {
+        val safe = BackupCodec.sanitizeBackupPreferences(backup)
 
         dataStore.edit { prefs ->
-            prefs[Keys.IS_NIGHT_MODE] = safeScene.defaultIsNight
-            prefs[Keys.SELECTED_SCENE_ID] = safeScene.id
-            prefs[Keys.KEEP_SCREEN_ON] = backup.keepScreenOn
-            prefs[Keys.STATIC_BACKGROUND_POWER_SAVE] = backup.staticBackgroundPowerSave
-            prefs[Keys.FOCUS_MINUTES] = backup.focusMinutes.coerceIn(1, 180)
-            prefs[Keys.SHORT_BREAK_MINUTES] = backup.shortBreakMinutes.coerceIn(1, 60)
-            prefs[Keys.LONG_BREAK_MINUTES] = backup.longBreakMinutes.coerceIn(1, 90)
-            prefs[Keys.ENABLE_SOUND_ALERT] = backup.enableSoundAlert
-            prefs[Keys.ENABLE_VIBRATION] = backup.enableVibration
-            prefs[Keys.IS_NAV_RAIL_COLLAPSED] = backup.isNavRailCollapsed
-            prefs[Keys.IS_MUSIC_DRAWER_OPEN] = backup.isMusicDrawerOpen
-            prefs[Keys.MUSIC_VOLUME] = BackupCodec.sanitizeUnitFloat(backup.musicVolume, fallback = 0.8f)
-            prefs[Keys.WHITE_NOISE_MASTER_VOLUME] =
-                BackupCodec.sanitizeUnitFloat(backup.whiteNoiseMasterVolume, fallback = 0.7f)
-            prefs[Keys.ENABLED_WHITE_NOISES] = safeEnabledNoises
-            prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(safeNoiseVolumes)
+            prefs[Keys.IS_NIGHT_MODE] = safe.isNightMode
+            prefs[Keys.SELECTED_SCENE_ID] = safe.selectedSceneId ?: DeskScene.AFTERNOON_SUN.id
+            prefs[Keys.KEEP_SCREEN_ON] = safe.keepScreenOn
+            prefs[Keys.STATIC_BACKGROUND_POWER_SAVE] = safe.staticBackgroundPowerSave
+            prefs[Keys.FOCUS_MINUTES] = safe.focusMinutes
+            prefs[Keys.SHORT_BREAK_MINUTES] = safe.shortBreakMinutes
+            prefs[Keys.LONG_BREAK_MINUTES] = safe.longBreakMinutes
+            prefs[Keys.ENABLE_SOUND_ALERT] = safe.enableSoundAlert
+            prefs[Keys.ENABLE_VIBRATION] = safe.enableVibration
+            prefs[Keys.IS_NAV_RAIL_COLLAPSED] = safe.isNavRailCollapsed
+            prefs[Keys.IS_MUSIC_DRAWER_OPEN] = safe.isMusicDrawerOpen
+            prefs[Keys.MUSIC_VOLUME] = safe.musicVolume
+            prefs[Keys.WHITE_NOISE_MASTER_VOLUME] = safe.whiteNoiseMasterVolume
+            prefs[Keys.ENABLED_WHITE_NOISES] = safe.enabledWhiteNoises
+            prefs[Keys.WHITE_NOISE_VOLUMES] = encodeWhiteNoiseVolumes(safe.whiteNoiseVolumes)
+
+            prefs[Keys.NETEASE_QUALITY_LEVEL] = safe.neteaseQualityLevel
+            prefs[Keys.SKIP_VIP_PREVIEW] = safe.skipVipPreview
+            prefs[Keys.DEFAULT_MUSIC_SOURCE] = safe.defaultMusicSource
+            prefs[Keys.LYRIC_ENABLED] = safe.lyricEnabled
+            prefs[Keys.LYRIC_SHOW_BILINGUAL] = safe.lyricShowBilingual
+            prefs[Keys.LYRIC_FONT_SIZE_SP] = safe.lyricFontSizeSp
+            prefs[Keys.LYRIC_FONT_FAMILY] = safe.lyricFontFamily
+            prefs[Keys.LYRIC_COLOR_PRESET] = safe.lyricColorPreset
+            prefs[Keys.LYRIC_FONT_WEIGHT] = safe.lyricFontWeight
+            prefs[Keys.LYRIC_ALPHA] = safe.lyricAlpha
+            prefs[Keys.WHITE_NOISE_PRESETS] = cookieJson.encodeToString(safe.whiteNoisePresets)
+            val activeSlot = safe.activeWhiteNoisePresetSlot
+            if (activeSlot == null) {
+                prefs.remove(Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT)
+            } else {
+                prefs[Keys.ACTIVE_WHITE_NOISE_PRESET_SLOT] = activeSlot
+            }
+            val toggleSnapshot = safe.lastWhiteNoiseToggleSnapshot
+            if (toggleSnapshot == null) {
+                prefs.remove(Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT)
+            } else {
+                prefs[Keys.LAST_WHITE_NOISE_TOGGLE_SNAPSHOT] = cookieJson.encodeToString(toggleSnapshot)
+            }
         }
     }
 

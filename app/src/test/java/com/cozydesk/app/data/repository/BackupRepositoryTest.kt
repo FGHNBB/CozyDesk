@@ -3,15 +3,26 @@ package com.cozydesk.app.data.repository
 import com.cozydesk.app.domain.model.BackupFocusSession
 import com.cozydesk.app.domain.model.BackupPayload
 import com.cozydesk.app.domain.model.BackupPreferences
+import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupTask
 import com.cozydesk.app.domain.model.CheckInMood
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskScene
+import com.cozydesk.app.domain.model.LyricColorPreset
+import com.cozydesk.app.domain.model.LyricFontFamily
+import com.cozydesk.app.domain.model.LyricFontWeight
+import com.cozydesk.app.domain.model.LyricStyleConfig
+import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.domain.model.WhiteNoiseId
+import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
+import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -217,5 +228,234 @@ class BackupRepositoryTest {
         assertEquals(1, backupPrefs.longBreakMinutes)
         assertEquals(0.8f, backupPrefs.musicVolume, 0.0001f)
         assertEquals(1.0f, backupPrefs.whiteNoiseMasterVolume, 0.0001f)
+    }
+
+    @Test
+    fun sanitizeAndProjectExtendedNonSensitivePreferences_clampsAndKeepsBackwardsCompatV1() {
+        val rawExtended = BackupPreferences(
+            isNightMode = false,
+            selectedSceneId = "unknown_scene",
+            neteaseQualityLevel = "invalid_quality",
+            skipVipPreview = false,
+            defaultMusicSource = "UNKNOWN_SOURCE",
+            lyricEnabled = false,
+            lyricShowBilingual = false,
+            lyricFontSizeSp = 99f,
+            lyricFontFamily = "UNKNOWN_FONT",
+            lyricColorPreset = "UNKNOWN_COLOR",
+            lyricFontWeight = "UNKNOWN_WEIGHT",
+            lyricAlpha = 0.05f,
+            whiteNoisePresets = listOf(
+                WhiteNoisePresetSlot(
+                    index = 1,
+                    enabledIds = setOf(WhiteNoiseId.RAIN.id, "bogus"),
+                    volumes = mapOf(WhiteNoiseId.RAIN.id to 1.8f, "bogus" to 0.5f),
+                    masterVolume = Float.NaN
+                )
+            ),
+            activeWhiteNoisePresetSlot = 9,
+            lastWhiteNoiseToggleSnapshot = WhiteNoiseSnapshot(
+                enabledIds = setOf("only_invalid"),
+                volumes = mapOf("only_invalid" to 0.4f),
+                masterVolume = 0.6f
+            )
+        )
+
+        val sanitized = BackupCodec.sanitizeBackupPreferences(rawExtended)
+        assertEquals(DeskScene.AFTERNOON_SUN.id, sanitized.selectedSceneId)
+        assertEquals(NeteaseQualityLevel.HIGHER.apiValue, sanitized.neteaseQualityLevel)
+        assertFalse(sanitized.skipVipPreview)
+        assertEquals(MusicSourceType.NETEASE.name, sanitized.defaultMusicSource)
+        assertFalse(sanitized.lyricEnabled)
+        assertFalse(sanitized.lyricShowBilingual)
+        assertEquals(LyricStyleConfig.MAX_FONT_SIZE_SP, sanitized.lyricFontSizeSp, 0.0001f)
+        assertEquals(LyricFontFamily.DEFAULT.name, sanitized.lyricFontFamily)
+        assertEquals(LyricColorPreset.THEME_PRIMARY.name, sanitized.lyricColorPreset)
+        assertEquals(LyricFontWeight.MEDIUM.name, sanitized.lyricFontWeight)
+        assertEquals(LyricStyleConfig.MIN_ALPHA, sanitized.lyricAlpha, 0.0001f)
+        assertEquals(WhiteNoisePresetSlot.SLOT_COUNT, sanitized.whiteNoisePresets.size)
+        assertEquals(setOf(WhiteNoiseId.RAIN.id), sanitized.whiteNoisePresets[1].enabledIds)
+        assertEquals(mapOf(WhiteNoiseId.RAIN.id to 1.0f), sanitized.whiteNoisePresets[1].volumes)
+        assertEquals(0.7f, sanitized.whiteNoisePresets[1].masterVolume, 0.0001f)
+        assertNull(sanitized.activeWhiteNoisePresetSlot)
+        assertNull(sanitized.lastWhiteNoiseToggleSnapshot)
+
+        // 旧版 v1 JSON（仅包含最初 15 项字段）必须无损反序列化并补全安全默认值
+        val legacyV1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1760000000000,
+              "appVersionName": "1.0.0",
+              "preferences": {
+                "isNightMode": true,
+                "selectedSceneId": "rainy_lamp",
+                "focusMinutes": 40
+              }
+            }
+        """.trimIndent()
+        val decoded = BackupCodec.decodeAndValidatePayload(legacyV1Json).getOrThrow()
+        assertEquals(40, decoded.preferences.focusMinutes)
+        assertEquals(NeteaseQualityLevel.HIGHER.apiValue, decoded.preferences.neteaseQualityLevel)
+        assertTrue(decoded.preferences.skipVipPreview)
+        assertEquals(MusicSourceType.NETEASE.name, decoded.preferences.defaultMusicSource)
+        assertEquals(LyricStyleConfig.DEFAULT_FONT_SIZE_SP, decoded.preferences.lyricFontSizeSp, 0.0001f)
+        assertEquals(WhiteNoisePresetSlot.SLOT_COUNT, decoded.preferences.whiteNoisePresets.size)
+        assertNull(decoded.preferences.activeWhiteNoisePresetSlot)
+        assertNull(decoded.preferences.lastWhiteNoiseToggleSnapshot)
+    }
+
+    private class FakeBackupStoreAdapter(
+        var currentPrefs: BackupPreferences = BackupPreferences(focusMinutes = 25, skipVipPreview = true)
+    ) : BackupRepository.BackupStoreAdapter {
+        val appliedPrefs = mutableListOf<BackupPreferences>()
+        var dbRestoreCalls = 0
+        var snapshotHandler: suspend () -> BackupPreferences = { currentPrefs }
+        var applyHandler: suspend (BackupPreferences) -> Unit = { prefs ->
+            appliedPrefs += prefs
+            currentPrefs = prefs
+        }
+        var dbHandler: suspend (BackupPayload, BackupRestoreMode) -> BackupRepository.RestoreCounts =
+            { _, _ -> BackupRepository.RestoreCounts(2, 1, 1, 0) }
+
+        override suspend fun snapshotPreferences(): BackupPreferences = snapshotHandler()
+        override suspend fun applyPreferences(preferences: BackupPreferences) = applyHandler(preferences)
+        override suspend fun restoreDatabase(
+            payload: BackupPayload,
+            mode: BackupRestoreMode
+        ): BackupRepository.RestoreCounts {
+            dbRestoreCalls++
+            return dbHandler(payload, mode)
+        }
+    }
+
+    @Test
+    fun importBackupJsonWithStore_successSanitizesPrefsAndRestoresDb() = runBlocking {
+        val store = FakeBackupStoreAdapter()
+        val json = BackupCodec.encodePayload(
+            BackupPayload(
+                schemaVersion = 1,
+                exportedAt = 1_760_000_000_000L,
+                preferences = BackupPreferences(focusMinutes = 999, skipVipPreview = false)
+            )
+        )
+
+        val result = BackupRepository.importBackupJsonWithStore(
+            rawJson = json,
+            mode = BackupRestoreMode.MERGE_DEDUPLICATE,
+            store = store
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, store.appliedPrefs.size)
+        assertEquals(180, store.currentPrefs.focusMinutes)
+        assertFalse(store.currentPrefs.skipVipPreview)
+        assertEquals(1, store.dbRestoreCalls)
+        assertTrue(result.getOrThrow().restoredPreferences)
+    }
+
+    @Test
+    fun importBackupJsonWithStore_prefsFailureLeavesDatabaseUntouched() = runBlocking {
+        val store = FakeBackupStoreAdapter()
+        store.applyHandler = { throw IllegalStateException("DataStore 磁盘写入失败") }
+        val json = BackupCodec.encodePayload(
+            BackupPayload(schemaVersion = 1, exportedAt = 1_760_000_000_000L)
+        )
+
+        val result = BackupRepository.importBackupJsonWithStore(
+            rawJson = json,
+            mode = BackupRestoreMode.REPLACE_ALL,
+            store = store
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(0, store.dbRestoreCalls)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue("应准确报告数据库未被修改: $message", message.contains("数据库未被修改"))
+        assertFalse("不应伪报数据库已回滚: $message", message.contains("数据库已回滚"))
+    }
+
+    @Test
+    fun importBackupJsonWithStore_dbFailureRollsBackPrefsSnapshot() = runBlocking {
+        val original = BackupPreferences(focusMinutes = 35, defaultMusicSource = MusicSourceType.LOCAL.name)
+        val store = FakeBackupStoreAdapter(currentPrefs = original)
+        store.dbHandler = { _, _ -> throw IllegalStateException("SQLite 约束冲突") }
+        val json = BackupCodec.encodePayload(
+            BackupPayload(
+                schemaVersion = 1,
+                exportedAt = 1_760_000_000_000L,
+                preferences = BackupPreferences(focusMinutes = 50, defaultMusicSource = MusicSourceType.NETEASE.name)
+            )
+        )
+
+        val result = BackupRepository.importBackupJsonWithStore(
+            rawJson = json,
+            mode = BackupRestoreMode.REPLACE_ALL,
+            store = store
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(2, store.appliedPrefs.size)
+        assertEquals(35, store.currentPrefs.focusMinutes)
+        assertEquals(MusicSourceType.LOCAL.name, store.currentPrefs.defaultMusicSource)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("数据库与偏好设置均已回滚"))
+    }
+
+    @Test
+    fun importBackupJsonWithStore_dbFailurePlusRollbackFailureReportsBoth() = runBlocking {
+        val original = BackupPreferences(focusMinutes = 35)
+        val store = FakeBackupStoreAdapter(currentPrefs = original)
+        var applyAttempts = 0
+        store.applyHandler = { prefs ->
+            applyAttempts++
+            if (applyAttempts == 2) throw IllegalStateException("回滚写入异常")
+            store.appliedPrefs += prefs
+            store.currentPrefs = prefs
+        }
+        store.dbHandler = { _, _ -> throw IllegalStateException("SQLite IO 错误") }
+        val json = BackupCodec.encodePayload(
+            BackupPayload(schemaVersion = 1, exportedAt = 1_760_000_000_000L)
+        )
+
+        val result = BackupRepository.importBackupJsonWithStore(
+            rawJson = json,
+            mode = BackupRestoreMode.REPLACE_ALL,
+            store = store
+        )
+
+        assertTrue(result.isFailure)
+        val error = result.exceptionOrNull()!!
+        assertTrue(error.message.orEmpty().contains("数据库已回滚，但偏好设置回滚失败"))
+        val suppressed = error.cause?.suppressed.orEmpty()
+        assertEquals(1, suppressed.size)
+        assertEquals("回滚写入异常", suppressed.single().message)
+    }
+
+    @Test
+    fun importBackupJsonWithStore_cancellationRollsBackPrefsAndRethrows() = runBlocking {
+        val original = BackupPreferences(focusMinutes = 25)
+        val store = FakeBackupStoreAdapter(currentPrefs = original)
+        store.dbHandler = { _, _ -> throw CancellationException("restore cancelled") }
+        val json = BackupCodec.encodePayload(
+            BackupPayload(
+                schemaVersion = 1,
+                exportedAt = 1_760_000_000_000L,
+                preferences = BackupPreferences(focusMinutes = 60)
+            )
+        )
+
+        var caught: CancellationException? = null
+        try {
+            BackupRepository.importBackupJsonWithStore(
+                rawJson = json,
+                mode = BackupRestoreMode.REPLACE_ALL,
+                store = store
+            )
+        } catch (e: CancellationException) {
+            caught = e
+        }
+
+        assertEquals("restore cancelled", caught?.message)
+        assertEquals(2, store.appliedPrefs.size)
+        assertEquals(25, store.currentPrefs.focusMinutes)
     }
 }
