@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-28T11:43:22Z",
-  "updated_at": "2026-12-31T12:46:46Z",
+  "updated_at": "2026-12-31T12:58:01Z",
   "files": {
     ".agents/plugins/aoci/mcp_config.json": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "9e300755560294f7b7d9d4e30cab354b6cde7ff0944c373544684a5ef4b2331f",
-      "size": 101287,
-      "normalized_sha256": "9e300755560294f7b7d9d4e30cab354b6cde7ff0944c373544684a5ef4b2331f"
+      "sha256": "c1bac9f414c867f4d3f2b16f14150a4a235647521bb9cef46723460bd0fed392",
+      "size": 101459,
+      "normalized_sha256": "c1bac9f414c867f4d3f2b16f14150a4a235647521bb9cef46723460bd0fed392"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -203,9 +203,9 @@
     },
     "app/src/main/java/com/cozydesk/app/core/di/AppContainer.kt": {
       "role": "index",
-      "sha256": "8231877055620540ad1dd7f5b0bdc9f47cd5fefc17a9732878892d2f7d38e89c",
-      "size": 11393,
-      "normalized_sha256": "8231877055620540ad1dd7f5b0bdc9f47cd5fefc17a9732878892d2f7d38e89c"
+      "sha256": "bc682556888950387100661cfaa161654d94a60a64789775ae3cff91b05d271c",
+      "size": 11395,
+      "normalized_sha256": "bc682556888950387100661cfaa161654d94a60a64789775ae3cff91b05d271c"
     },
     "app/src/main/java/com/cozydesk/app/core/diagnostics/DiagnosticsHelper.kt": {
       "role": "index",
@@ -857,9 +857,9 @@
     },
     "app/src/test/java/com/cozydesk/app/ContractGuardrailsTest.kt": {
       "role": "index",
-      "sha256": "3212c8c40244664c6c6b298f152a375befdf75680d2a88ba5282e18107f1eed0",
-      "size": 11561,
-      "normalized_sha256": "3212c8c40244664c6c6b298f152a375befdf75680d2a88ba5282e18107f1eed0"
+      "sha256": "c270e6df26ef663a2388c3b16414569260a8ec1631de28ce5b80ec4779282d89",
+      "size": 12626,
+      "normalized_sha256": "c270e6df26ef663a2388c3b16414569260a8ec1631de28ce5b80ec4779282d89"
     },
     "app/src/test/java/com/cozydesk/app/core/audio/AudioSleepTimerEngineTest.kt": {
       "role": "index",
