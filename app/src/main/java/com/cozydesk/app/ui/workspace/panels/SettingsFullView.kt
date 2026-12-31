@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cozydesk.app.data.repository.PendingNoteConflictMerge
 import com.cozydesk.app.domain.model.AuthorizedMusicFolder
 import com.cozydesk.app.domain.model.FocusGoalPolicy
 import com.cozydesk.app.domain.model.MusicPlayerState
@@ -87,6 +88,7 @@ fun SettingsFullView(
     modifier: Modifier = Modifier,
     isBackupBusy: Boolean = false,
     backupStatusMessage: String? = null,
+    pendingNoteConflictMerge: PendingNoteConflictMerge? = null,
     audioLinkageActions: AudioLinkageActions = AudioLinkageActions.NoOp,
     companionActions: DeskCompanionActions = DeskCompanionActions.NoOp
 ) {
@@ -417,10 +419,12 @@ fun SettingsFullView(
 
                 HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
 
-                // 5. Phase 6 数据备份与恢复（脱敏 JSON）
+                // 5. Phase 6 & PRD #8 数据备份与恢复（脱敏 JSON + 自动静默本地备份 + 便签冲突解决）
                 SettingsBackupRestoreSection(
+                    preferences = preferences,
                     isBackupBusy = isBackupBusy,
                     backupStatusMessage = backupStatusMessage,
+                    pendingNoteConflictMerge = pendingNoteConflictMerge,
                     insightsBackupActions = insightsBackupActions
                 )
 

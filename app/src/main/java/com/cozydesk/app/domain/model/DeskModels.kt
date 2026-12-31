@@ -121,7 +121,14 @@ data class UserPreferences(
     val showFocusCountdownPill: Boolean = true,
     // PRD #3: 每日与每周专注目标（分钟）
     val dailyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_DAILY_GOAL_MINUTES,
-    val weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
+    val weeklyFocusGoalMinutes: Int = FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES,
+    // PRD #8: 自动静默本地备份（全部为本机状态，SAF 目录 URI 与名称严禁进入脱敏备份 JSON）
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupRetentionCount: Int = 7,
+    val autoBackupFolderUri: String? = null,
+    val autoBackupFolderName: String? = null,
+    val lastAutoBackupAtMillis: Long? = null,
+    val lastAutoBackupError: String? = null
 ) {
     val deskScene: DeskScene
         get() {

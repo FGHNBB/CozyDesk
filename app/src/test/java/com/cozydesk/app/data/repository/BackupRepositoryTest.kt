@@ -180,7 +180,13 @@ class BackupRepositoryTest {
             neteaseNickname = "PrivateNeteaseNick",
             neteaseAvatarUrl = "https://p1.music.126.net/private_avatar.jpg",
             neteaseQualityLevel = NeteaseQualityLevel.EXHIGH.apiValue,
-            skipVipPreview = true
+            skipVipPreview = true,
+            autoBackupEnabled = true,
+            autoBackupRetentionCount = 14,
+            autoBackupFolderUri = "content://com.android.externalstorage.documents/tree/primary%3ACozyAutoBackups",
+            autoBackupFolderName = "PrivateAutoBackupDir",
+            lastAutoBackupAtMillis = 1_760_000_000_000L,
+            lastAutoBackupError = "PrivateBackupPermissionError"
         )
 
         val backupPrefs = BackupCodec.toBackupPreferences(sensitivePreferences)
@@ -214,6 +220,10 @@ class BackupRepositoryTest {
         assertFalse(rawJson.contains("custom_wallpaper"))
         assertFalse(rawJson.contains("content://"))
         assertFalse(rawJson.contains("SecretMusicFolder"))
+        assertFalse(rawJson.contains("autoBackupFolderUri"))
+        assertFalse(rawJson.contains("CozyAutoBackups"))
+        assertFalse(rawJson.contains("PrivateAutoBackupDir"))
+        assertFalse(rawJson.contains("PrivateBackupPermissionError"))
     }
 
     @Test

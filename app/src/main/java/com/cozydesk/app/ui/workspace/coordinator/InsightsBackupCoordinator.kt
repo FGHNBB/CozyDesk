@@ -1,6 +1,11 @@
 package com.cozydesk.app.ui.workspace.coordinator
 
 import androidx.compose.runtime.Immutable
+import com.cozydesk.app.data.repository.AutoBackupOutcome
+import com.cozydesk.app.data.repository.AutoBackupTrigger
+import com.cozydesk.app.data.repository.PendingNoteConflictMerge
+import com.cozydesk.app.data.repository.QuickNoteConflict
+import com.cozydesk.app.data.repository.QuickNoteConflictResolution
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.CheckInMood
@@ -25,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 签到打卡、本地脱敏备份与诊断 UI 动作集合。
+ * 签到打卡、本地脱敏备份、自动静默备份与诊断 UI 动作集合。
  */
 @Immutable
 data class InsightsBackupActions(
@@ -33,7 +38,13 @@ data class InsightsBackupActions(
     val onExportBackupJson: () -> Unit,
     val onImportBackupJson: (BackupRestoreMode) -> Unit,
     val onCopyDiagnostics: () -> Unit,
-    val onOpenGitHubBugIssue: () -> Unit
+    val onOpenGitHubBugIssue: () -> Unit,
+    val onSetAutoBackupEnabled: (Boolean) -> Unit = {},
+    val onSetAutoBackupRetentionCount: (Int) -> Unit = {},
+    val onPickAutoBackupFolder: () -> Unit = {},
+    val onTriggerManualAutoBackup: () -> Unit = {},
+    val onResolveNoteConflicts: (List<QuickNoteConflictResolution>) -> Unit = {},
+    val onDismissNoteConflicts: () -> Unit = {}
 )
 
 /**
@@ -54,7 +65,8 @@ data class InsightsUiSlice(
  */
 data class BackupUiSlice(
     val isBackupBusy: Boolean = false,
-    val backupStatusMessage: String? = null
+    val backupStatusMessage: String? = null,
+    val pendingNoteConflictMerge: PendingNoteConflictMerge? = null
 )
 
 /**
@@ -74,7 +86,25 @@ interface CheckInStorePort {
  */
 interface BackupPort {
     suspend fun exportBackupJson(appVersionName: String): String
-    suspend fun importBackupJson(rawJson: String, mode: BackupRestoreMode): Result<BackupRestoreResult>
+
+    suspend fun inspectMergeNoteConflicts(rawJson: String): Result<List<QuickNoteConflict>> =
+        Result.success(emptyList())
+
+    suspend fun importBackupJson(
+        rawJson: String,
+        mode: BackupRestoreMode,
+        noteConflictResolutions: Map<String, QuickNoteConflictResolution> = emptyMap()
+    ): Result<BackupRestoreResult>
+}
+
+/**
+ * 自动静默本地备份纯 Kotlin 端口（隔离 DataStore 与 SAF 实现）。
+ */
+interface AutoBackupPort {
+    suspend fun setEnabled(enabled: Boolean)
+    suspend fun setRetentionCount(count: Int)
+    suspend fun selectFolder(treeUriString: String): Result<String>
+    suspend fun trigger(trigger: AutoBackupTrigger): AutoBackupOutcome
 }
 
 /**
@@ -88,7 +118,8 @@ class InsightsBackupCoordinator(
     private val onNotice: (String) -> Unit,
     private val onPreferencesRestored: suspend () -> Unit,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    focusSessionsFlow: Flow<List<FocusSessionRecord>> = flowOf(emptyList())
+    focusSessionsFlow: Flow<List<FocusSessionRecord>> = flowOf(emptyList()),
+    private val autoBackupPort: AutoBackupPort? = null
 ) {
     private val _backupState = MutableStateFlow(BackupUiSlice())
     val backupState: StateFlow<BackupUiSlice> = _backupState.asStateFlow()
@@ -134,12 +165,90 @@ class InsightsBackupCoordinator(
                     "今日签到完成（${mood.emoji} ${mood.label}）"
                 }
                 onNotice(message)
+                autoBackupPort?.let { port ->
+                    scope.launch(ioDispatcher) {
+                        runCatching { port.trigger(AutoBackupTrigger.DAILY_CHECK_IN) }
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 onNotice(
                     e.message?.takeIf { it.isNotBlank() } ?: "保存签到记录失败，请重试"
                 )
+            }
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        val port = autoBackupPort ?: return
+        scope.launch {
+            try {
+                port.setEnabled(enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onNotice(e.message?.takeIf { it.isNotBlank() } ?: "更新自动备份开关失败")
+            }
+        }
+    }
+
+    fun setAutoBackupRetentionCount(count: Int) {
+        val port = autoBackupPort ?: return
+        scope.launch {
+            try {
+                port.setRetentionCount(count)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onNotice(e.message?.takeIf { it.isNotBlank() } ?: "更新备份保留份数失败")
+            }
+        }
+    }
+
+    fun selectAutoBackupFolder(treeUriString: String) {
+        val port = autoBackupPort ?: return
+        scope.launch {
+            try {
+                val result = withContext(ioDispatcher) {
+                    port.selectFolder(treeUriString)
+                }
+                result.onSuccess { folderName ->
+                    onNotice("已设置自动备份目录：$folderName")
+                    // 若自动备份已开启，选完目录后静默同步一次以确认目录可写
+                    runCatching {
+                        withContext(ioDispatcher) {
+                            port.trigger(AutoBackupTrigger.APP_STARTUP)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 非侵入式错误已持久化至 lastAutoBackupError，不弹错误弹窗
+            }
+        }
+    }
+
+    fun triggerManualAutoBackup() {
+        val port = autoBackupPort ?: return
+        scope.launch {
+            try {
+                when (val outcome = withContext(ioDispatcher) { port.trigger(AutoBackupTrigger.MANUAL_SYNC) }) {
+                    is AutoBackupOutcome.Success -> {
+                        val msg = "已静默备份至 ${outcome.fileName}"
+                        _backupState.update { it.copy(backupStatusMessage = msg) }
+                        onNotice(msg)
+                    }
+                    is AutoBackupOutcome.Skipped -> Unit
+                    is AutoBackupOutcome.Failure -> {
+                        // 错误状态非侵入地展示在自动备份卡片内，不弹错误对话框
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 静默兜底
             }
         }
     }
@@ -175,21 +284,35 @@ class InsightsBackupCoordinator(
         }
         scope.launch {
             try {
-                val result = withContext(ioDispatcher) {
-                    backupPort.importBackupJson(rawJson = rawJson, mode = mode)
-                }
-                result.onSuccess { restoreResult ->
-                    onPreferencesRestored()
-                    val msg = restoreResult.summaryMessage.ifBlank {
-                        "已通过${mode.label}恢复 ${restoreResult.totalImportedCount} 条数据"
+                if (mode == BackupRestoreMode.MERGE_DEDUPLICATE) {
+                    val inspectResult = withContext(ioDispatcher) {
+                        backupPort.inspectMergeNoteConflicts(rawJson)
                     }
-                    _backupState.update { it.copy(backupStatusMessage = msg) }
-                    onNotice(msg)
-                }.onFailure { error ->
-                    val msg = error.message?.takeIf { it.isNotBlank() } ?: "导入备份失败"
-                    _backupState.update { it.copy(backupStatusMessage = msg) }
-                    onNotice(msg)
+                    val conflicts = inspectResult.getOrElse { error ->
+                        val msg = error.message?.takeIf { it.isNotBlank() } ?: "导入备份失败"
+                        _backupState.update { it.copy(backupStatusMessage = msg) }
+                        onNotice(msg)
+                        return@launch
+                    }
+                    if (conflicts.isNotEmpty()) {
+                        _backupState.update {
+                            it.copy(
+                                pendingNoteConflictMerge = PendingNoteConflictMerge(
+                                    rawJson = rawJson,
+                                    mode = mode,
+                                    conflicts = conflicts
+                                )
+                            )
+                        }
+                        return@launch
+                    }
                 }
+
+                executeImportLocked(
+                    rawJson = rawJson,
+                    mode = mode,
+                    noteConflictResolutions = emptyMap()
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -202,17 +325,86 @@ class InsightsBackupCoordinator(
         }
     }
 
+    fun resolvePendingNoteConflicts(resolutions: List<QuickNoteConflictResolution>) {
+        val pending = _backupState.value.pendingNoteConflictMerge ?: return
+        if (!tryAcquireBackupLock()) {
+            onNotice(BACKUP_BUSY_MESSAGE)
+            return
+        }
+        _backupState.update { it.copy(pendingNoteConflictMerge = null) }
+        scope.launch {
+            try {
+                executeImportLocked(
+                    rawJson = pending.rawJson,
+                    mode = pending.mode,
+                    noteConflictResolutions = resolutions.associateBy { it.conflictKey }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "导入备份失败"
+                _backupState.update { it.copy(backupStatusMessage = msg) }
+                onNotice(msg)
+            } finally {
+                _backupState.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
+    fun dismissPendingNoteConflicts() {
+        if (_backupState.value.pendingNoteConflictMerge == null) return
+        _backupState.update {
+            it.copy(
+                pendingNoteConflictMerge = null,
+                backupStatusMessage = "已取消合并恢复"
+            )
+        }
+    }
+
+    private suspend fun executeImportLocked(
+        rawJson: String,
+        mode: BackupRestoreMode,
+        noteConflictResolutions: Map<String, QuickNoteConflictResolution>
+    ) {
+        val result = withContext(ioDispatcher) {
+            backupPort.importBackupJson(
+                rawJson = rawJson,
+                mode = mode,
+                noteConflictResolutions = noteConflictResolutions
+            )
+        }
+        result.onSuccess { restoreResult ->
+            onPreferencesRestored()
+            val msg = restoreResult.summaryMessage.ifBlank {
+                "已通过${mode.label}恢复 ${restoreResult.totalImportedCount} 条数据"
+            }
+            _backupState.update { it.copy(backupStatusMessage = msg) }
+            onNotice(msg)
+        }.onFailure { error ->
+            val msg = error.message?.takeIf { it.isNotBlank() } ?: "导入备份失败"
+            _backupState.update { it.copy(backupStatusMessage = msg) }
+            onNotice(msg)
+        }
+    }
+
     fun createActions(
         onExportBackupJson: () -> Unit,
         onImportBackupJson: (BackupRestoreMode) -> Unit,
         onCopyDiagnostics: () -> Unit,
-        onOpenGitHubBugIssue: () -> Unit
+        onOpenGitHubBugIssue: () -> Unit,
+        onPickAutoBackupFolder: () -> Unit = {}
     ): InsightsBackupActions = InsightsBackupActions(
         onSaveCheckIn = ::saveDailyCheckIn,
         onExportBackupJson = onExportBackupJson,
         onImportBackupJson = onImportBackupJson,
         onCopyDiagnostics = onCopyDiagnostics,
-        onOpenGitHubBugIssue = onOpenGitHubBugIssue
+        onOpenGitHubBugIssue = onOpenGitHubBugIssue,
+        onSetAutoBackupEnabled = ::setAutoBackupEnabled,
+        onSetAutoBackupRetentionCount = ::setAutoBackupRetentionCount,
+        onPickAutoBackupFolder = onPickAutoBackupFolder,
+        onTriggerManualAutoBackup = ::triggerManualAutoBackup,
+        onResolveNoteConflicts = ::resolvePendingNoteConflicts,
+        onDismissNoteConflicts = ::dismissPendingNoteConflicts
     )
 
     private fun tryAcquireBackupLock(): Boolean {

@@ -279,6 +279,7 @@ data class ScratchpadDocument(
  */
 @Serializable
 data class BackupQuickNote(
+    val id: Long = 0L,
     val content: String,
     val convertedToTask: Boolean = false,
     val createdAt: Long = 0L,

@@ -1,6 +1,8 @@
 package com.cozydesk.app.core.di
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import com.cozydesk.app.core.audio.AudioSleepTimerEngine
 import com.cozydesk.app.core.audio.MusicPlayerController
 import com.cozydesk.app.core.audio.PomodoroAudioLinkageController
@@ -11,6 +13,8 @@ import com.cozydesk.app.core.timer.PomodoroAlertHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
 import com.cozydesk.app.data.local.CozyDeskDatabase
 import com.cozydesk.app.data.remote.netease.DirectNeteaseClient
+import com.cozydesk.app.data.repository.AutoBackupManager
+import com.cozydesk.app.data.repository.AutoBackupTrigger
 import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CountdownEventRepository
@@ -117,6 +121,16 @@ class AppContainer(context: Context) {
         )
     }
 
+    val autoBackupManager: AutoBackupManager by lazy {
+        AutoBackupManager(
+            context = appContext,
+            backupRepository = backupRepository,
+            preferencesRepository = userPreferencesRepository,
+            calendarClock = localCalendarClock,
+            appVersionNameProvider = ::resolveAppVersionName
+        )
+    }
+
     val localMusicRepository: LocalMusicRepository by lazy {
         LocalMusicRepository(
             context = appContext,
@@ -135,7 +149,10 @@ class AppContainer(context: Context) {
             preferencesRepository = userPreferencesRepository,
             taskRepository = taskRepository,
             focusSessionRepository = focusSessionRepository,
-            alertHelper = pomodoroAlertHelper
+            alertHelper = pomodoroAlertHelper,
+            onFocusRoundCompleted = {
+                autoBackupManager.triggerAutoBackup(AutoBackupTrigger.POMODORO_FOCUS_COMPLETE)
+            }
         )
     }
 
@@ -251,5 +268,20 @@ class AppContainer(context: Context) {
                 pomodoroAudioLinkageController.onSleepTimerExpired(expiredScope)
             }
         )
+    }
+
+    private fun resolveAppVersionName(): String {
+        return runCatching {
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            }
+            packageInfo.versionName.orEmpty().ifBlank { "unknown" }
+        }.getOrDefault("unknown")
     }
 }

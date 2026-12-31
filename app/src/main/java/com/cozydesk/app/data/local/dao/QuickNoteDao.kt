@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import com.cozydesk.app.data.local.entity.QuickNoteEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -21,6 +22,9 @@ interface QuickNoteDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(entities: List<QuickNoteEntity>)
+
+    @Update
+    suspend fun updateAll(entities: List<QuickNoteEntity>)
 
     @Query("UPDATE quick_notes SET convertedToTask = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markConvertedToTask(id: Long, updatedAt: Long)

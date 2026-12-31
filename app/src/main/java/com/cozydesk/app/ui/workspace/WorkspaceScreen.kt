@@ -302,6 +302,7 @@ fun WorkspaceScreen(
                                         neteaseState = uiState.neteaseState,
                                         isBackupBusy = uiState.isBackupBusy,
                                         backupStatusMessage = uiState.backupStatusMessage,
+                                        pendingNoteConflictMerge = uiState.pendingNoteConflictMerge,
                                         shellActions = actions.shell,
                                         pomodoroActions = actions.pomodoro,
                                         musicActions = actions.music,

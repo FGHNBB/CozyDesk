@@ -86,6 +86,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val autoBackupFolderPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree()
+            ) { uri ->
+                if (uri != null) {
+                    viewModel.selectAutoBackupFolder(uri)
+                }
+            }
+
             val singleAudioPickerLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenMultipleDocuments()
             ) { uris ->
@@ -177,6 +185,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            fun launchAutoBackupFolderPicker() {
+                runCatching {
+                    autoBackupFolderPickerLauncher.launch(null)
+                }.onFailure {
+                    viewModel.showBannerMessage("无法打开系统文件夹选择器")
+                }
+            }
+
             fun launchSingleAudioPicker() {
                 runCatching {
                     singleAudioPickerLauncher.launch(arrayOf("audio/*"))
@@ -249,6 +265,7 @@ class MainActivity : ComponentActivity() {
                 viewModel,
                 notificationPermissionLauncher,
                 folderPickerLauncher,
+                autoBackupFolderPickerLauncher,
                 singleAudioPickerLauncher,
                 wallpaperPickerLauncher,
                 backupExportLauncher,
@@ -263,7 +280,8 @@ class MainActivity : ComponentActivity() {
                         onExportBackupJson = ::launchBackupExport,
                         onImportBackupJson = ::launchBackupImport,
                         onCopyDiagnostics = ::handleCopyDiagnostics,
-                        onOpenGitHubBugIssue = ::handleOpenGitHubBugIssue
+                        onOpenGitHubBugIssue = ::handleOpenGitHubBugIssue,
+                        onPickAutoBackupFolder = ::launchAutoBackupFolderPicker
                     )
                 )
             }

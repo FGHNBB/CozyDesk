@@ -279,6 +279,7 @@ class BackupRepository(
             dailyCheckIns = checkIns.map { it.toDomain() },
             quickNotes = quickNotes.map { note ->
                 BackupQuickNote(
+                    id = note.id,
                     content = note.content,
                     convertedToTask = note.convertedToTask,
                     createdAt = note.createdAt,
@@ -300,9 +301,25 @@ class BackupRepository(
         return encodePayload(payload)
     }
 
+    /**
+     * 在执行「合并去重」恢复前预检灵感便签冲突，零副作用只读返回冲突对列表。
+     */
+    suspend fun inspectMergeNoteConflicts(rawJson: String): Result<List<QuickNoteConflict>> {
+        val payload = BackupCodec.decodeAndValidatePayload(rawJson).getOrElse {
+            return Result.failure(it)
+        }
+        val existingNotes = database.quickNoteDao().getAllOnce()
+        val notePlan = BackupMergeResolver.planQuickNoteMerge(
+            existingNotes = existingNotes,
+            incomingNotes = payload.quickNotes
+        )
+        return Result.success(notePlan.conflicts)
+    }
+
     suspend fun importBackupJson(
         rawJson: String,
-        mode: BackupRestoreMode
+        mode: BackupRestoreMode,
+        noteConflictResolutions: Map<String, QuickNoteConflictResolution> = emptyMap()
     ): Result<BackupRestoreResult> = importBackupJsonWithStore(
         rawJson = rawJson,
         mode = mode,
@@ -310,7 +327,9 @@ class BackupRepository(
             database = database,
             userPreferencesRepository = userPreferencesRepository,
             replaceAll = ::restoreReplaceAll,
-            mergeDeduplicate = ::restoreMergeDeduplicate
+            mergeDeduplicate = { payload ->
+                restoreMergeDeduplicate(payload, noteConflictResolutions)
+            }
         )
     )
 
@@ -407,7 +426,10 @@ class BackupRepository(
         )
     }
 
-    private suspend fun restoreMergeDeduplicate(payload: BackupPayload): RestoreCounts {
+    private suspend fun restoreMergeDeduplicate(
+        payload: BackupPayload,
+        noteConflictResolutions: Map<String, QuickNoteConflictResolution> = emptyMap()
+    ): RestoreCounts {
         val taskDao = database.taskDao()
         val sessionDao = database.focusSessionDao()
         val checkInDao = database.dailyCheckInDao()
@@ -420,38 +442,26 @@ class BackupRepository(
         val existingNotes = quickNoteDao.getAllOnce()
         val existingCountdowns = countdownEventDao.getAllOnce()
 
-        val existingTaskIdByKey = mutableMapOf<TaskDedupeKey, Long>()
-        for (task in existingTasks) {
-            existingTaskIdByKey.putIfAbsent(
-                TaskDedupeKey(task.title.trim(), task.createdAt),
-                task.id
-            )
+        // 1. 任务合并（取较新记录，且已完成状态与番茄进度绝不回退）
+        val taskPlan = BackupMergeResolver.planTaskMerge(
+            existingTasks = existingTasks,
+            incomingTasks = payload.tasks
+        )
+        val backupTaskIdToLocalId = taskPlan.matchedBackupIdToLocalId.toMutableMap()
+        if (taskPlan.tasksToUpdate.isNotEmpty()) {
+            taskDao.updateTasks(taskPlan.tasksToUpdate)
         }
-
-        val backupTaskIdToLocalId = mutableMapOf<Long, Long>()
-        var importedTasks = 0
-        var skippedDuplicates = 0
-
-        for (backupTask in payload.tasks) {
-            val cleanTitle = backupTask.title.trim()
-            if (cleanTitle.isEmpty()) continue
-            val key = TaskDedupeKey(cleanTitle, backupTask.createdAt)
-            val existingId = existingTaskIdByKey[key]
-            if (existingId != null) {
-                skippedDuplicates++
-                if (backupTask.id > 0L) {
-                    backupTaskIdToLocalId[backupTask.id] = existingId
-                }
-            } else {
-                val newId = taskDao.insertTask(backupTask.toNewEntity(cleanTitle))
-                existingTaskIdByKey[key] = newId
-                if (backupTask.id > 0L) {
-                    backupTaskIdToLocalId[backupTask.id] = newId
-                }
-                importedTasks++
+        var importedTasks = taskPlan.tasksToUpdate.size
+        for (candidate in taskPlan.tasksToInsert) {
+            val newId = taskDao.insertTask(candidate.entity)
+            if (candidate.backupId > 0L) {
+                backupTaskIdToLocalId[candidate.backupId] = newId
             }
+            importedTasks++
         }
+        var skippedDuplicates = taskPlan.skippedDuplicateCount
 
+        // 2. 专注记录合并去重
         val seenSessionKeys = existingSessions
             .map { SessionDedupeKey(normalizeSessionMode(it.mode), it.durationSeconds, it.completedAt) }
             .toMutableSet()
@@ -479,52 +489,31 @@ class BackupRepository(
             sessionDao.insertAll(sessionsToInsert)
         }
 
-        val (dedupedIncomingCheckIns, intraSkipped) = deduplicateCheckInsByLatest(payload.dailyCheckIns)
-        skippedDuplicates += intraSkipped
-
-        val existingCheckInMap = existingCheckIns.associateBy { it.dateEpochDay }
-        val checkInsToUpsert = mutableListOf<DailyCheckInEntity>()
-        var importedCheckIns = 0
-
-        for ((epochDay, incoming) in dedupedIncomingCheckIns) {
-            val existing = existingCheckInMap[epochDay]
-            if (existing == null || incoming.updatedAt > existing.updatedAt) {
-                checkInsToUpsert.add(incoming.toEntity())
-                importedCheckIns++
-            } else {
-                skippedDuplicates++
-            }
-        }
-        if (checkInsToUpsert.isNotEmpty()) {
-            checkInDao.upsertAll(checkInsToUpsert)
+        // 3. 每日签到合并（同自然日保留 updatedAt 更新的一方）
+        val checkInPlan = BackupMergeResolver.planCheckInMerge(
+            existingCheckIns = existingCheckIns.map { it.toDomain() },
+            incomingCheckIns = payload.dailyCheckIns
+        )
+        skippedDuplicates += checkInPlan.skippedDuplicateCount
+        if (checkInPlan.checkInsToUpsert.isNotEmpty()) {
+            checkInDao.upsertAll(checkInPlan.checkInsToUpsert.map { it.toEntity() })
         }
 
-        val seenNoteKeys = existingNotes
-            .map { NoteDedupeKey(it.content.trim(), it.createdAt) }
-            .toMutableSet()
-        val notesToInsert = mutableListOf<QuickNoteEntity>()
-        for (note in payload.quickNotes) {
-            val clean = note.content.trim()
-            if (clean.isEmpty()) continue
-            val key = NoteDedupeKey(clean, note.createdAt)
-            if (!seenNoteKeys.add(key)) {
-                skippedDuplicates++
-            } else {
-                notesToInsert.add(
-                    QuickNoteEntity(
-                        id = 0L,
-                        content = clean,
-                        convertedToTask = note.convertedToTask,
-                        createdAt = note.createdAt,
-                        updatedAt = note.updatedAt
-                    )
-                )
-            }
+        // 4. 灵感便签合并（支持用户冲突裁决与即时编辑结果落库）
+        val notePlan = BackupMergeResolver.planQuickNoteMerge(
+            existingNotes = existingNotes,
+            incomingNotes = payload.quickNotes,
+            resolutions = noteConflictResolutions
+        )
+        skippedDuplicates += notePlan.skippedDuplicateCount
+        if (notePlan.notesToUpdate.isNotEmpty()) {
+            quickNoteDao.updateAll(notePlan.notesToUpdate)
         }
-        if (notesToInsert.isNotEmpty()) {
-            quickNoteDao.insertAll(notesToInsert)
+        if (notePlan.notesToInsert.isNotEmpty()) {
+            quickNoteDao.insertAll(notePlan.notesToInsert)
         }
 
+        // 5. 倒数日合并去重
         val seenCountdownKeys = existingCountdowns
             .map { CountdownDedupeKey(it.title.trim(), it.targetEpochDay) }
             .toMutableSet()
@@ -563,8 +552,8 @@ class BackupRepository(
         return RestoreCounts(
             importedTaskCount = importedTasks,
             importedSessionCount = sessionsToInsert.size,
-            importedCheckInCount = importedCheckIns,
-            importedQuickNoteCount = notesToInsert.size,
+            importedCheckInCount = checkInPlan.checkInsToUpsert.size,
+            importedQuickNoteCount = notePlan.notesToInsert.size + notePlan.notesToUpdate.size,
             importedCountdownCount = countdownsToInsert.size,
             skippedDuplicateCount = skippedDuplicates
         )
@@ -611,20 +600,10 @@ class BackupRepository(
         return result to dropped
     }
 
-    private data class TaskDedupeKey(
-        val title: String,
-        val createdAt: Long
-    )
-
     private data class SessionDedupeKey(
         val mode: String,
         val durationSeconds: Int,
         val completedAt: Long
-    )
-
-    private data class NoteDedupeKey(
-        val content: String,
-        val createdAt: Long
     )
 
     private data class CountdownDedupeKey(

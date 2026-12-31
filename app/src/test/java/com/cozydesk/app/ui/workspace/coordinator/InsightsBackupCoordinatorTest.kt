@@ -1,5 +1,10 @@
 package com.cozydesk.app.ui.workspace.coordinator
 
+import com.cozydesk.app.data.repository.AutoBackupOutcome
+import com.cozydesk.app.data.repository.AutoBackupTrigger
+import com.cozydesk.app.data.repository.NoteConflictChoice
+import com.cozydesk.app.data.repository.QuickNoteConflict
+import com.cozydesk.app.data.repository.QuickNoteConflictResolution
 import com.cozydesk.app.domain.model.BackupRestoreMode
 import com.cozydesk.app.domain.model.BackupRestoreResult
 import com.cozydesk.app.domain.model.CheckInMood
@@ -63,8 +68,11 @@ class InsightsBackupCoordinatorTest {
         var importCallCount = 0
         var lastExportVersion: String? = null
         var lastImportRequest: Pair<String, BackupRestoreMode>? = null
+        var lastNoteConflictResolutions: Map<String, QuickNoteConflictResolution> = emptyMap()
 
         var exportHandler: suspend (String) -> String = { "{\"schemaVersion\":1}" }
+        var inspectConflictsHandler: suspend (String) -> Result<List<QuickNoteConflict>> =
+            { Result.success(emptyList()) }
         var importHandler: suspend (String, BackupRestoreMode) -> Result<BackupRestoreResult> =
             { _, mode ->
                 Result.success(
@@ -84,19 +92,50 @@ class InsightsBackupCoordinatorTest {
             return exportHandler(appVersionName)
         }
 
+        override suspend fun inspectMergeNoteConflicts(rawJson: String): Result<List<QuickNoteConflict>> =
+            inspectConflictsHandler(rawJson)
+
         override suspend fun importBackupJson(
             rawJson: String,
-            mode: BackupRestoreMode
+            mode: BackupRestoreMode,
+            noteConflictResolutions: Map<String, QuickNoteConflictResolution>
         ): Result<BackupRestoreResult> {
             importCallCount++
             lastImportRequest = rawJson to mode
+            lastNoteConflictResolutions = noteConflictResolutions
             return importHandler(rawJson, mode)
+        }
+    }
+
+    private class FakeAutoBackupPort : AutoBackupPort {
+        val triggers = mutableListOf<AutoBackupTrigger>()
+        var enabledValue: Boolean = false
+        var retentionValue: Int = 7
+        var lastFolderUri: String? = null
+
+        override suspend fun setEnabled(enabled: Boolean) {
+            enabledValue = enabled
+        }
+
+        override suspend fun setRetentionCount(count: Int) {
+            retentionValue = count
+        }
+
+        override suspend fun selectFolder(treeUriString: String): Result<String> {
+            lastFolderUri = treeUriString
+            return Result.success("Backups")
+        }
+
+        override suspend fun trigger(trigger: AutoBackupTrigger): AutoBackupOutcome {
+            triggers += trigger
+            return AutoBackupOutcome.Success("cozydesk-auto-backup-2026-04-10.json", emptyList(), 1_000L)
         }
     }
 
     private class Harness(
         initialTodayCheckIn: DailyCheckIn? = null,
-        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        val autoBackupPort: FakeAutoBackupPort? = null
     ) {
         val checkInStore = FakeCheckInStore(initialTodayCheckIn)
         val backupPort = FakeBackupPort()
@@ -119,7 +158,8 @@ class InsightsBackupCoordinatorTest {
                 events += "notice:$msg"
             },
             onPreferencesRestored = { onPreferencesRestoredHandler() },
-            ioDispatcher = Dispatchers.Unconfined
+            ioDispatcher = Dispatchers.Unconfined,
+            autoBackupPort = autoBackupPort
         )
     }
 
@@ -455,5 +495,63 @@ class InsightsBackupCoordinatorTest {
             listOf("export", "import:MERGE_DEDUPLICATE", "copy_diag", "open_issue"),
             invoked
         )
+    }
+
+    @Test
+    fun importBackupJson_mergeWithNoteConflictsPausesUntilResolvedWithInlineEdits() = runBlocking {
+        val harness = Harness()
+        val conflict = QuickNoteConflict(
+            conflictKey = "note-1-1-1000-0",
+            localNoteId = 1L,
+            localContent = "本地笔记内容",
+            localConvertedToTask = false,
+            localCreatedAt = 1_000L,
+            localUpdatedAt = 2_000L,
+            backupContent = "备份笔记内容",
+            backupConvertedToTask = true,
+            backupCreatedAt = 1_000L,
+            backupUpdatedAt = 3_000L
+        )
+        harness.backupPort.inspectConflictsHandler = { Result.success(listOf(conflict)) }
+
+        harness.coordinator.importBackupJson("""{"schemaVersion":1}""", BackupRestoreMode.MERGE_DEDUPLICATE)
+
+        // 有冲突时应暂停导入并暴露待解决冲突给对话框
+        assertEquals(0, harness.backupPort.importCallCount)
+        assertFalse(harness.coordinator.backupState.value.isBackupBusy)
+        assertEquals(
+            listOf(conflict),
+            harness.coordinator.backupState.value.pendingNoteConflictMerge?.conflicts
+        )
+
+        // 提交即时编辑后的解决结果
+        val editedResolution = QuickNoteConflictResolution(
+            conflictKey = conflict.conflictKey,
+            localNoteId = conflict.localNoteId,
+            choice = NoteConflictChoice.CUSTOM_EDITED,
+            resolvedContent = "合并后的自定义笔记内容",
+            resolvedConvertedToTask = true,
+            resolvedUpdatedAt = 5_000L
+        )
+        harness.coordinator.resolvePendingNoteConflicts(listOf(editedResolution))
+
+        assertNull(harness.coordinator.backupState.value.pendingNoteConflictMerge)
+        assertEquals(1, harness.backupPort.importCallCount)
+        assertEquals(
+            mapOf(conflict.conflictKey to editedResolution),
+            harness.backupPort.lastNoteConflictResolutions
+        )
+        assertEquals(1, harness.preferencesRestoredCount)
+        assertFalse(harness.coordinator.backupState.value.isBackupBusy)
+    }
+
+    @Test
+    fun saveDailyCheckIn_triggersAutoBackupOnSuccess() = runBlocking {
+        val autoBackupPort = FakeAutoBackupPort()
+        val harness = Harness(autoBackupPort = autoBackupPort)
+
+        harness.coordinator.saveDailyCheckIn(CheckInMood.FOCUSED, "完成高数复盘")
+
+        assertEquals(listOf(AutoBackupTrigger.DAILY_CHECK_IN), autoBackupPort.triggers)
     }
 }

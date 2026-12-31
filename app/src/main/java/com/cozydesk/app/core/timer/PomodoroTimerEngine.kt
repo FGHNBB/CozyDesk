@@ -43,14 +43,16 @@ class PomodoroTimerEngine internal constructor(
     private val syncForegroundService: (shouldKeepRunning: Boolean) -> Unit,
     private val elapsedRealtimeProvider: () -> Long,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    private val autoStartTickLoop: Boolean = true
+    private val autoStartTickLoop: Boolean = true,
+    private val onFocusRoundCompleted: (suspend () -> Unit)? = null
 ) {
     constructor(
         appContext: Context,
         preferencesRepository: UserPreferencesRepository,
         taskRepository: TaskRepository,
         focusSessionRepository: FocusSessionRepository,
-        alertHelper: PomodoroAlertHelper
+        alertHelper: PomodoroAlertHelper,
+        onFocusRoundCompleted: (suspend () -> Unit)? = null
     ) : this(
         preferencesFlow = preferencesRepository.preferencesFlow,
         saveDefaultMinutes = { mode, clamped ->
@@ -77,7 +79,8 @@ class PomodoroTimerEngine internal constructor(
                 PomodoroForegroundService.stop(appContext)
             }
         },
-        elapsedRealtimeProvider = { SystemClock.elapsedRealtime() }
+        elapsedRealtimeProvider = { SystemClock.elapsedRealtime() },
+        onFocusRoundCompleted = onFocusRoundCompleted
     )
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -451,6 +454,9 @@ class PomodoroTimerEngine internal constructor(
                 val taskHint = if (boundTaskTitle != null) " ·「$boundTaskTitle」+1 🍅" else ""
                 val autoSuffix = if (shouldAutoStartNext) "，已自动开始休息" else ""
                 _events.tryEmit("专注完成！已记录 $mins 分钟$taskHint$autoSuffix")
+                onFocusRoundCompleted?.let { callback ->
+                    runCatching { callback() }
+                }
             } else {
                 val msg = if (shouldAutoStartNext) {
                     "休息结束，已自动开始下一轮专注"

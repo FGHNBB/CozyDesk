@@ -1,6 +1,7 @@
 package com.cozydesk.app.ui.workspace
 
 import com.cozydesk.app.core.audio.SleepTimerState
+import com.cozydesk.app.data.repository.PendingNoteConflictMerge
 import com.cozydesk.app.domain.model.CheckInStats
 import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.DeskCompanionUiState
@@ -45,6 +46,7 @@ data class WorkspaceUiState(
     val focusSessions: List<FocusSessionRecord> = emptyList(),
     val isBackupBusy: Boolean = false,
     val backupStatusMessage: String? = null,
+    val pendingNoteConflictMerge: PendingNoteConflictMerge? = null,
     val bannerMessage: String? = null,
     val sleepTimerState: SleepTimerState = SleepTimerState(),
     val todayEpochDay: Long = 0L,

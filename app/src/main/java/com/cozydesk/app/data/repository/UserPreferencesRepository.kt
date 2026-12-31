@@ -128,6 +128,14 @@ class UserPreferencesRepository(
         // PRD #3: 每日/每周专注目标（分钟）
         val DAILY_FOCUS_GOAL_MINUTES = intPreferencesKey("daily_focus_goal_minutes")
         val WEEKLY_FOCUS_GOAL_MINUTES = intPreferencesKey("weekly_focus_goal_minutes")
+
+        // PRD #8: 自动静默本地备份（仅本机持久，严禁写入脱敏备份 JSON）
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_RETENTION_COUNT = intPreferencesKey("auto_backup_retention_count")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val AUTO_BACKUP_FOLDER_NAME = stringPreferencesKey("auto_backup_folder_name")
+        val LAST_AUTO_BACKUP_AT_MILLIS = longPreferencesKey("last_auto_backup_at_millis")
+        val LAST_AUTO_BACKUP_ERROR = stringPreferencesKey("last_auto_backup_error")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -219,7 +227,15 @@ class UserPreferencesRepository(
                 ),
                 weeklyFocusGoalMinutes = FocusGoalPolicy.clampWeeklyGoalMinutes(
                     prefs[Keys.WEEKLY_FOCUS_GOAL_MINUTES] ?: FocusGoalPolicy.DEFAULT_WEEKLY_GOAL_MINUTES
-                )
+                ),
+                autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+                autoBackupRetentionCount = AutoBackupPolicy.sanitizeRetentionCount(
+                    prefs[Keys.AUTO_BACKUP_RETENTION_COUNT] ?: AutoBackupPolicy.DEFAULT_RETENTION_COUNT
+                ),
+                autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI]?.takeIf { it.isNotBlank() },
+                autoBackupFolderName = prefs[Keys.AUTO_BACKUP_FOLDER_NAME]?.takeIf { it.isNotBlank() },
+                lastAutoBackupAtMillis = prefs[Keys.LAST_AUTO_BACKUP_AT_MILLIS]?.takeIf { it > 0L },
+                lastAutoBackupError = prefs[Keys.LAST_AUTO_BACKUP_ERROR]?.takeIf { it.isNotBlank() }
             )
         }
 
@@ -589,6 +605,62 @@ class UserPreferencesRepository(
         dataStore.edit {
             it[Keys.WEEKLY_FOCUS_GOAL_MINUTES] = FocusGoalPolicy.clampWeeklyGoalMinutes(minutes)
         }
+    }
+
+    // --- PRD #8: 自动静默本地备份本机配置（绝不进入脱敏备份 JSON） ---
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_ENABLED] = enabled
+            if (!enabled) {
+                prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+            }
+        }
+    }
+
+    suspend fun setAutoBackupRetentionCount(count: Int) {
+        val safe = AutoBackupPolicy.sanitizeRetentionCount(count)
+        dataStore.edit { it[Keys.AUTO_BACKUP_RETENTION_COUNT] = safe }
+    }
+
+    suspend fun setAutoBackupFolder(uri: String?, name: String?) {
+        dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_NAME)
+            } else {
+                prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uri.trim()
+                val cleanName = name?.trim()?.takeIf { it.isNotEmpty() }
+                if (cleanName != null) {
+                    prefs[Keys.AUTO_BACKUP_FOLDER_NAME] = cleanName
+                } else {
+                    prefs.remove(Keys.AUTO_BACKUP_FOLDER_NAME)
+                }
+                prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+            }
+        }
+    }
+
+    suspend fun recordAutoBackupSuccess(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTO_BACKUP_AT_MILLIS] = timestampMillis
+            prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+        }
+    }
+
+    suspend fun recordAutoBackupFailure(errorMessage: String) {
+        val clean = errorMessage.trim()
+        dataStore.edit { prefs ->
+            if (clean.isEmpty()) {
+                prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+            } else {
+                prefs[Keys.LAST_AUTO_BACKUP_ERROR] = clean
+            }
+        }
+    }
+
+    suspend fun clearAutoBackupError() {
+        dataStore.edit { it.remove(Keys.LAST_AUTO_BACKUP_ERROR) }
     }
 
     /**

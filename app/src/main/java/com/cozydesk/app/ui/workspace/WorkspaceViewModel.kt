@@ -15,7 +15,12 @@ import com.cozydesk.app.core.audio.WhiteNoiseMixerEngine
 import com.cozydesk.app.core.di.AppContainer
 import com.cozydesk.app.core.diagnostics.DiagnosticsHelper
 import com.cozydesk.app.core.timer.PomodoroTimerEngine
+import com.cozydesk.app.data.repository.AutoBackupManager
+import com.cozydesk.app.data.repository.AutoBackupOutcome
+import com.cozydesk.app.data.repository.AutoBackupTrigger
 import com.cozydesk.app.data.repository.BackupRepository
+import com.cozydesk.app.data.repository.QuickNoteConflict
+import com.cozydesk.app.data.repository.QuickNoteConflictResolution
 import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CountdownEventRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
@@ -66,6 +71,7 @@ import com.cozydesk.app.domain.model.WhiteNoiseId
 import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.ui.workspace.coordinator.AudioLinkageActions
+import com.cozydesk.app.ui.workspace.coordinator.AutoBackupPort
 import com.cozydesk.app.ui.workspace.coordinator.BackupPort
 import com.cozydesk.app.ui.workspace.coordinator.CheckInStorePort
 import com.cozydesk.app.ui.workspace.coordinator.CompanionPreferencesPort
@@ -121,7 +127,8 @@ data class PlatformActionHooks(
     val onExportBackupJson: () -> Unit,
     val onImportBackupJson: (BackupRestoreMode) -> Unit,
     val onCopyDiagnostics: () -> Unit,
-    val onOpenGitHubBugIssue: () -> Unit
+    val onOpenGitHubBugIssue: () -> Unit,
+    val onPickAutoBackupFolder: () -> Unit = {}
 )
 
 /**
@@ -146,7 +153,8 @@ class WorkspaceViewModel(
     private val calendarClock: LocalCalendarClock = LocalCalendarClock(),
     private val quickNoteRepository: QuickNoteRepository? = null,
     private val countdownEventRepository: CountdownEventRepository? = null,
-    private val scratchpadStore: ScratchpadStore? = null
+    private val scratchpadStore: ScratchpadStore? = null,
+    private val autoBackupManager: AutoBackupManager? = null
 ) : ViewModel() {
 
     private val shellCoordinator = WorkspaceShellCoordinator(
@@ -425,11 +433,18 @@ class WorkspaceViewModel(
         backupPort = object : BackupPort {
             override suspend fun exportBackupJson(appVersionName: String): String =
                 backupRepository.exportBackupJson(appVersionName = appVersionName)
+            override suspend fun inspectMergeNoteConflicts(rawJson: String): Result<List<QuickNoteConflict>> =
+                backupRepository.inspectMergeNoteConflicts(rawJson = rawJson)
             override suspend fun importBackupJson(
                 rawJson: String,
-                mode: BackupRestoreMode
+                mode: BackupRestoreMode,
+                noteConflictResolutions: Map<String, QuickNoteConflictResolution>
             ): Result<BackupRestoreResult> =
-                backupRepository.importBackupJson(rawJson = rawJson, mode = mode)
+                backupRepository.importBackupJson(
+                    rawJson = rawJson,
+                    mode = mode,
+                    noteConflictResolutions = noteConflictResolutions
+                )
         },
         weeklyFocusMinutesFlow = focusSessionRepository.observeWeeklyFocusMinutes(),
         focusSessionsFlow = focusSessionRepository.observeAllSessions().map { list ->
@@ -448,6 +463,18 @@ class WorkspaceViewModel(
             val updatedPrefs = preferencesRepository.preferencesFlow.first()
             musicCoordinator.applyRestoredPreferences(updatedPrefs)
             whiteNoiseCoordinator.applyRestoredPreferences(updatedPrefs)
+        },
+        autoBackupPort = autoBackupManager?.let { manager ->
+            object : AutoBackupPort {
+                override suspend fun setEnabled(enabled: Boolean) =
+                    preferencesRepository.setAutoBackupEnabled(enabled)
+                override suspend fun setRetentionCount(count: Int) =
+                    preferencesRepository.setAutoBackupRetentionCount(count)
+                override suspend fun selectFolder(treeUriString: String): Result<String> =
+                    manager.selectBackupFolder(treeUriString)
+                override suspend fun trigger(trigger: AutoBackupTrigger): AutoBackupOutcome =
+                    manager.triggerAutoBackup(trigger)
+            }
         }
     )
 
@@ -576,6 +603,7 @@ class WorkspaceViewModel(
             focusSessions = insights.focusSessions,
             isBackupBusy = backup.isBackupBusy,
             backupStatusMessage = backup.backupStatusMessage,
+            pendingNoteConflictMerge = backup.pendingNoteConflictMerge,
             bannerMessage = shell.bannerMessage,
             sleepTimerState = sleepTimerState,
             todayEpochDay = focusTask.todayEpochDay,
@@ -609,6 +637,11 @@ class WorkspaceViewModel(
         audioSleepTimerEngine?.let { sleepTimer ->
             viewModelScope.launch {
                 sleepTimer.events.collect(shellCoordinator::showNotice)
+            }
+        }
+        autoBackupManager?.let { manager ->
+            viewModelScope.launch {
+                manager.triggerStartupBackupOnce()
             }
         }
     }
@@ -744,7 +777,8 @@ class WorkspaceViewModel(
                 onExportBackupJson = hooks.onExportBackupJson,
                 onImportBackupJson = hooks.onImportBackupJson,
                 onCopyDiagnostics = hooks.onCopyDiagnostics,
-                onOpenGitHubBugIssue = hooks.onOpenGitHubBugIssue
+                onOpenGitHubBugIssue = hooks.onOpenGitHubBugIssue,
+                onPickAutoBackupFolder = hooks.onPickAutoBackupFolder
             ),
             audioLinkage = audioLinkageActions,
             sleepTimer = sleepTimerActions,
@@ -787,6 +821,10 @@ class WorkspaceViewModel(
 
     fun importBackupJson(rawJson: String, mode: BackupRestoreMode) {
         insightsBackupCoordinator.importBackupJson(rawJson = rawJson, mode = mode)
+    }
+
+    fun selectAutoBackupFolder(treeUri: Uri) {
+        insightsBackupCoordinator.selectAutoBackupFolder(treeUri.toString())
     }
 
     fun buildDiagnosticsReport(
@@ -843,7 +881,8 @@ class WorkspaceViewModel(
                     calendarClock = container.localCalendarClock,
                     quickNoteRepository = container.quickNoteRepository,
                     countdownEventRepository = container.countdownEventRepository,
-                    scratchpadStore = container.scratchpadStore
+                    scratchpadStore = container.scratchpadStore,
+                    autoBackupManager = container.autoBackupManager
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

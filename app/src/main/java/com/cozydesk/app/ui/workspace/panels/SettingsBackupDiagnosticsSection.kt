@@ -20,10 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.RestorePage
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,17 +41,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cozydesk.app.data.repository.AutoBackupPolicy
+import com.cozydesk.app.data.repository.PendingNoteConflictMerge
 import com.cozydesk.app.domain.model.BackupRestoreMode
+import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.ui.components.DeskDialog
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsBackupRestoreSection(
+    preferences: UserPreferences,
     isBackupBusy: Boolean,
     backupStatusMessage: String?,
+    pendingNoteConflictMerge: PendingNoteConflictMerge?,
     insightsBackupActions: InsightsBackupActions
 ) {
     val deskColors = CozyDeskTheme.colors
@@ -163,6 +176,238 @@ internal fun SettingsBackupRestoreSection(
                         }
                     }
                 }
+
+                HorizontalDivider(color = deskColors.cardBorder.copy(alpha = 0.55f))
+
+                // PRD #8: 自动静默本地备份
+                SettingsSwitchRow(
+                    label = "自动静默本地备份",
+                    subtitle = "在应用启动、每日签到及专注轮次完成后自动覆盖写入当日脱敏 JSON，不弹窗打扰",
+                    checked = preferences.autoBackupEnabled,
+                    onCheckedChange = insightsBackupActions.onSetAutoBackupEnabled
+                )
+
+                val folderLabel = preferences.autoBackupFolderName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "尚未选择备份文件夹"
+
+                DeskSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = deskColors.surfaceCard.copy(alpha = 0.68f),
+                    border = BorderStroke(1.dp, deskColors.cardBorder.copy(alpha = 0.72f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = deskColors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "自动备份目录",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = deskColors.textSecondary
+                                )
+                                Text(
+                                    text = folderLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = deskColors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            DeskSurface(
+                                onClick = insightsBackupActions.onPickAutoBackupFolder,
+                                shape = RoundedCornerShape(10.dp),
+                                color = deskColors.surfaceCardElevated,
+                                border = BorderStroke(1.dp, deskColors.cardBorder)
+                            ) {
+                                Text(
+                                    text = if (preferences.autoBackupFolderUri.isNullOrBlank()) {
+                                        "选择文件夹"
+                                    } else {
+                                        "更换文件夹"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = deskColors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "滚动保留份数（仅清理自动备份）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = deskColors.textSecondary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AutoBackupPolicy.ALLOWED_RETENTION_COUNTS.forEach { count ->
+                                    val selected = preferences.autoBackupRetentionCount == count
+                                    DeskSurface(
+                                        onClick = {
+                                            insightsBackupActions.onSetAutoBackupRetentionCount(count)
+                                        },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = if (selected) {
+                                            deskColors.primaryAccent.copy(alpha = 0.16f)
+                                        } else {
+                                            deskColors.surfaceCardElevated.copy(alpha = 0.65f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) deskColors.primaryAccent else deskColors.cardBorder
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "${count} 份",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) deskColors.primaryAccent else deskColors.textPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val lastSuccessAt = preferences.lastAutoBackupAtMillis
+                        if (lastSuccessAt != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "上次自动备份：${formatAutoBackupTimestamp(lastSuccessAt)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = deskColors.textSecondary
+                                )
+                                if (preferences.autoBackupEnabled && !preferences.autoBackupFolderUri.isNullOrBlank()) {
+                                    DeskSurface(
+                                        onClick = insightsBackupActions.onTriggerManualAutoBackup,
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+                                        border = BorderStroke(1.dp, deskColors.cardBorder)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Sync,
+                                                contentDescription = null,
+                                                tint = deskColors.primaryAccent,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = "立即备份",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = deskColors.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (preferences.autoBackupEnabled && !preferences.autoBackupFolderUri.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "已就绪，将在下次启动、签到或专注完成时静默备份",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = deskColors.textSecondary
+                                )
+                                DeskSurface(
+                                    onClick = insightsBackupActions.onTriggerManualAutoBackup,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = deskColors.surfaceCardElevated.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, deskColors.cardBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sync,
+                                            contentDescription = null,
+                                            tint = deskColors.primaryAccent,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "立即备份",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = deskColors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 非侵入式错误/缺失目录提示（绝不弹错误弹窗）
+                        val nonIntrusiveHint = preferences.lastAutoBackupError?.takeIf { it.isNotBlank() }
+                            ?: if (preferences.autoBackupEnabled && preferences.autoBackupFolderUri.isNullOrBlank()) {
+                                "已开启自动静默备份，请选择一个本地文件夹用于存放每日备份。"
+                            } else {
+                                null
+                            }
+                        if (nonIntrusiveHint != null) {
+                            DeskSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = deskColors.primaryAccent.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = nonIntrusiveHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = deskColors.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DeskSurface(
+                                        onClick = insightsBackupActions.onPickAutoBackupFolder,
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = deskColors.primaryAccent,
+                                        contentColor = deskColors.onPrimaryAccent
+                                    ) {
+                                        Text(
+                                            text = "重新选择文件夹",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = deskColors.onPrimaryAccent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -176,6 +421,25 @@ internal fun SettingsBackupRestoreSection(
             onDismiss = { showRestoreDialog = false }
         )
     }
+
+    if (pendingNoteConflictMerge != null && pendingNoteConflictMerge.conflicts.isNotEmpty()) {
+        NoteConflictResolutionDialog(
+            conflicts = pendingNoteConflictMerge.conflicts,
+            onConfirm = insightsBackupActions.onResolveNoteConflicts,
+            onDismiss = insightsBackupActions.onDismissNoteConflicts
+        )
+    }
+}
+
+private val AUTO_BACKUP_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+private fun formatAutoBackupTimestamp(millis: Long): String {
+    return runCatching {
+        Instant.ofEpochMilli(millis)
+            .atZone(ZoneId.systemDefault())
+            .format(AUTO_BACKUP_TIME_FORMATTER)
+    }.getOrDefault("")
 }
 
 @Composable
