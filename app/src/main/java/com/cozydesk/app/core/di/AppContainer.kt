@@ -11,6 +11,7 @@ import com.cozydesk.app.data.repository.BackupRepository
 import com.cozydesk.app.data.repository.CheckInRepository
 import com.cozydesk.app.data.repository.CustomWallpaperManager
 import com.cozydesk.app.data.repository.FocusSessionRepository
+import com.cozydesk.app.data.repository.LocalCalendarClock
 import com.cozydesk.app.data.repository.LocalMusicRepository
 import com.cozydesk.app.data.repository.NeteaseRepository
 import com.cozydesk.app.data.repository.TaskRepository
@@ -49,14 +50,22 @@ class AppContainer(context: Context) {
         TaskRepository(database.taskDao())
     }
 
+    val localCalendarClock: LocalCalendarClock by lazy {
+        LocalCalendarClock()
+    }
+
     val focusSessionRepository: FocusSessionRepository by lazy {
-        FocusSessionRepository(database.focusSessionDao())
+        FocusSessionRepository(
+            focusSessionDao = database.focusSessionDao(),
+            calendarClock = localCalendarClock
+        )
     }
 
     val checkInRepository: CheckInRepository by lazy {
         CheckInRepository(
             dailyCheckInDao = database.dailyCheckInDao(),
-            focusSessionDao = database.focusSessionDao()
+            focusSessionDao = database.focusSessionDao(),
+            calendarClock = localCalendarClock
         )
     }
 

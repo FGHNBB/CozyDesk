@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.WorkspaceDestination
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
@@ -95,12 +96,11 @@ fun DeskNavigationRail(
             if (collapsed) {
                 CollapsedNavEdgePill(onExpand = onToggleCollapse)
             } else {
-                Surface(
+                DeskSurface(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(22.dp),
                     color = deskColors.surfaceCard,
-                    border = BorderStroke(1.dp, deskColors.cardBorder),
-                    shadowElevation = 0.dp
+                    border = BorderStroke(1.dp, deskColors.cardBorder)
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val showFullFooter = maxHeight >= 410.dp
@@ -245,15 +245,14 @@ private fun CollapsedNavEdgePill(
     onExpand: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
-    Surface(
+    DeskSurface(
         onClick = onExpand,
         modifier = Modifier
             .width(52.dp)
             .height(44.dp),
         shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
-        border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 0.dp
+        border = BorderStroke(1.dp, deskColors.cardBorder)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),

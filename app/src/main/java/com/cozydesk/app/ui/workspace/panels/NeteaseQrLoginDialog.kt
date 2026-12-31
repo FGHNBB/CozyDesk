@@ -44,12 +44,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cozydesk.app.domain.model.QrLoginState
-import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.DeskDialog
 import com.cozydesk.app.ui.components.QrCodeImage
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 
@@ -74,18 +73,14 @@ fun NeteaseQrLoginDialog(
         }
     }
 
-    Dialog(
+    DeskDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        modifier = Modifier.width(380.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        cornerRadius = 20.dp,
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, deskColors.cardBorder)
     ) {
-        DialogWindowBlurEffect(cornerRadius = 20.dp)
-        Surface(
-            modifier = Modifier.width(380.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
-        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,7 +379,6 @@ fun NeteaseQrLoginDialog(
                     }
                 }
             }
-        }
     }
 }
 

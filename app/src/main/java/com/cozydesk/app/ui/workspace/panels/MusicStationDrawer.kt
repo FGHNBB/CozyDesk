@@ -48,6 +48,7 @@ import com.cozydesk.app.domain.model.WhiteNoisePresetSlot
 import com.cozydesk.app.domain.model.WhiteNoiseSnapshot
 import com.cozydesk.app.domain.model.WhiteNoiseState
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.coordinator.MusicActions
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
@@ -80,12 +81,11 @@ fun MusicStationDrawer(
         neteaseAccount.isPublicUidOnly ||
         neteaseAccount.uid != null
 
-    Surface(
+    DeskSurface(
         modifier = modifier.fillMaxHeight(),
         shape = RoundedCornerShape(22.dp),
         color = deskColors.surfaceCard,
-        border = BorderStroke(1.dp, deskColors.cardBorder),
-        shadowElevation = 0.dp
+        border = BorderStroke(1.dp, deskColors.cardBorder)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -215,15 +215,14 @@ private fun SourceSwitcherCapsule(
                 MusicSourceType.LOCAL to "本地歌源"
             ).forEach { (source, label) ->
                 val selected = selectedSource == source
-                Surface(
+                DeskSurface(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { onSelectSource(source) },
                     shape = RoundedCornerShape(9.dp),
-                    color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                    shadowElevation = 0.dp
+                    color = if (selected) deskColors.surfaceCardElevated else Color.Transparent
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(

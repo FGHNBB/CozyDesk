@@ -63,10 +63,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
-import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.DeskDialog
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.components.FrostedGlassSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -110,14 +110,13 @@ fun PlannerFullView(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Surface(
+        DeskSurface(
             modifier = Modifier
                 .widthIn(max = 820.dp)
                 .fillMaxSize(),
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
+            border = BorderStroke(1.dp, deskColors.cardBorder)
         ) {
             Column(
                 modifier = Modifier
@@ -684,14 +683,13 @@ private fun PlannerSegmentTab(
     modifier: Modifier = Modifier
 ) {
     val deskColors = CozyDeskTheme.colors
-    Surface(
+    DeskSurface(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(9.dp),
-        color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-        shadowElevation = 0.dp
+        color = if (selected) deskColors.surfaceCardElevated else Color.Transparent
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -890,15 +888,12 @@ private fun PlannerTaskEditorDialog(
     var subjectTag by remember(existingTask) { mutableStateOf(existingTask?.subjectTag ?: "") }
     var estimated by remember(existingTask) { mutableIntStateOf(existingTask?.estimatedPomodoros ?: 2) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        DialogWindowBlurEffect()
-        Surface(
-            modifier = Modifier.width(420.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
-        ) {
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(420.dp),
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = if (existingTask == null) "新建学习任务" else "编辑学习任务",
@@ -1087,6 +1082,5 @@ private fun PlannerTaskEditorDialog(
                     }
                 }
             }
-        }
     }
 }

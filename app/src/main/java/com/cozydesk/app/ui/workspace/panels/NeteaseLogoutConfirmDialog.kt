@@ -44,9 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.DeskDialog
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 
@@ -104,21 +103,16 @@ fun NeteaseLogoutConfirmDialog(
     }
     val confirmButtonLabel = if (isPublicUidOnly) "确认清除 UID" else "确认退出登录"
 
-    Dialog(
+    DeskDialog(
         onDismissRequest = handleDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 460.dp)
+            .fillMaxWidth(),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, warningAccent.copy(alpha = 0.32f))
     ) {
-        DialogWindowBlurEffect()
-        Surface(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 460.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, warningAccent.copy(alpha = 0.32f)),
-            shadowElevation = 0.dp
-        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,7 +357,6 @@ fun NeteaseLogoutConfirmDialog(
                         )
                     }
                 }
-            }
         }
     }
 }

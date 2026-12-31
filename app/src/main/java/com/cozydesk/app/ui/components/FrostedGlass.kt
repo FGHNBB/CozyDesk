@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -56,6 +58,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import kotlin.math.roundToInt
@@ -357,5 +361,93 @@ fun DialogWindowBlurEffect(
             )
             window.setBackgroundBlurRadius(blurPx)
         }
+    }
+}
+
+/**
+ * 书桌半透明面板容器（强制 `shadowElevation = 0.dp`，防 HWUI 半透明圆角阴影渗色伪影，见 4a6f7ca）。
+ * 不暴露 `shadowElevation` 参数，从接口层杜绝误传非零阴影。
+ */
+@Composable
+fun DeskSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(22.dp),
+    color: Color = CozyDeskTheme.colors.surfaceCard,
+    contentColor: Color = contentColorFor(color),
+    tonalElevation: Dp = 0.dp,
+    border: BorderStroke? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = color,
+        contentColor = contentColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = 0.dp,
+        border = border,
+        content = content
+    )
+}
+
+/**
+ * 可点击版书桌半透明面板容器（强制 `shadowElevation = 0.dp`）。
+ */
+@Composable
+fun DeskSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(22.dp),
+    color: Color = CozyDeskTheme.colors.surfaceCard,
+    contentColor: Color = contentColorFor(color),
+    tonalElevation: Dp = 0.dp,
+    border: BorderStroke? = null,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        color = color,
+        contentColor = contentColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = 0.dp,
+        border = border,
+        interactionSource = interactionSource,
+        content = content
+    )
+}
+
+/**
+ * 统一圆角毛玻璃对话框容器：
+ * - 自动配对 [DialogWindowBlurEffect] 启用 API 31+ 圆角窗口背景高斯模糊；
+ * - 内容容器固定走 [DeskSurface]（强制 `shadowElevation = 0.dp`）。
+ */
+@Composable
+fun DeskDialog(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(),
+    cornerRadius: Dp = 22.dp,
+    shape: Shape = RoundedCornerShape(cornerRadius),
+    color: Color = CozyDeskTheme.colors.surfaceCardElevated,
+    border: BorderStroke? = BorderStroke(1.dp, CozyDeskTheme.colors.cardBorder),
+    content: @Composable () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties
+    ) {
+        DialogWindowBlurEffect(cornerRadius = cornerRadius)
+        DeskSurface(
+            modifier = modifier,
+            shape = shape,
+            color = color,
+            border = border,
+            content = content
+        )
     }
 }

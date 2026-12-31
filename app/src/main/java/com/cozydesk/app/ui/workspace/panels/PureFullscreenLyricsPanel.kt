@@ -58,6 +58,7 @@ import com.cozydesk.app.domain.model.LyricLine
 import com.cozydesk.app.domain.model.LyricStyleConfig
 import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.ui.components.FrostedGlassSurface
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import kotlin.math.roundToInt
@@ -109,7 +110,7 @@ internal fun FullscreenLyricsCard(
     val translationFontSize = (safeStyle.fontSizeSp - 2.5f).coerceAtLeast(11f)
     val contextFontSize = (safeStyle.fontSizeSp - 3f).coerceAtLeast(11f)
 
-    Surface(
+    DeskSurface(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -118,8 +119,7 @@ internal fun FullscreenLyricsCard(
         ),
         shape = RoundedCornerShape(18.dp),
         color = cardColor,
-        border = BorderStroke(1.dp, cardBorderColor),
-        shadowElevation = 0.dp
+        border = BorderStroke(1.dp, cardBorderColor)
     ) {
         Column(
             modifier = Modifier

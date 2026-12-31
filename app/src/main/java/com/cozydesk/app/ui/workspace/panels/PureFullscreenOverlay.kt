@@ -52,6 +52,7 @@ import com.cozydesk.app.domain.model.SongLyrics
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.domain.model.TrackSource
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -147,7 +148,7 @@ fun PureFullscreenOverlay(
             ) {
                 val lyricsPillHighlighted = isLyricStylePanelOpen || (isNeteaseTrack && effectiveStyle.enabled)
                 val showHiddenRestoreLabel = isNeteaseTrack && !effectiveStyle.enabled
-                Surface(
+                DeskSurface(
                     onClick = {
                         val next = resolveLyricsPillAction(
                             isLyricsEnabled = effectiveStyle.enabled,
@@ -168,8 +169,7 @@ fun PureFullscreenOverlay(
                     border = BorderStroke(
                         1.dp,
                         if (isLyricStylePanelOpen) activeAccent.copy(alpha = 0.72f) else deskColors.cardBorder
-                    ),
-                    shadowElevation = 0.dp
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -190,12 +190,11 @@ fun PureFullscreenOverlay(
                     }
                 }
 
-                Surface(
+                DeskSurface(
                     onClick = onExitPureFullscreen,
                     shape = RoundedCornerShape(20.dp),
                     color = deskColors.surfaceCard.copy(alpha = 0.76f),
-                    border = BorderStroke(1.dp, deskColors.cardBorder),
-                    shadowElevation = 0.dp
+                    border = BorderStroke(1.dp, deskColors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -381,7 +380,7 @@ fun PureFullscreenOverlay(
             }
 
             // 书桌中下区极简半透倒计时卡片（拦截卡片本身点击，不误触退出）
-            Surface(
+            DeskSurface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
@@ -393,8 +392,7 @@ fun PureFullscreenOverlay(
                     ),
                 shape = RoundedCornerShape(24.dp),
                 color = deskColors.surfaceCard,
-                border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 0.dp
+                border = BorderStroke(1.dp, deskColors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),

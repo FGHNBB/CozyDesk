@@ -11,14 +11,11 @@ import com.cozydesk.app.domain.model.DailyCheckIn
 import com.cozydesk.app.domain.model.HeatmapCell
 import com.cozydesk.app.domain.model.RecentCheckInRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -196,9 +193,21 @@ object CheckInAnalytics {
 class CheckInRepository(
     private val dailyCheckInDao: DailyCheckInDao,
     private val focusSessionDao: FocusSessionDao,
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
-    private val clockMillisProvider: () -> Long = { System.currentTimeMillis() }
+    private val calendarClock: LocalCalendarClock = LocalCalendarClock()
 ) {
+    constructor(
+        dailyCheckInDao: DailyCheckInDao,
+        focusSessionDao: FocusSessionDao,
+        zoneIdProvider: () -> ZoneId,
+        clockMillisProvider: () -> Long
+    ) : this(
+        dailyCheckInDao = dailyCheckInDao,
+        focusSessionDao = focusSessionDao,
+        calendarClock = LocalCalendarClock(
+            clockMillisProvider = clockMillisProvider,
+            zoneIdProvider = zoneIdProvider
+        )
+    )
 
     fun observeAllCheckIns(): Flow<List<DailyCheckIn>> =
         dailyCheckInDao.observeAllDesc().map { list -> list.map { it.toDomain() } }
@@ -208,14 +217,14 @@ class CheckInRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeTodayCheckIn(): Flow<DailyCheckIn?> =
-        localEpochDayFlow().flatMapLatest { todayEpochDay ->
+        calendarClock.observeEpochDay().flatMapLatest { todayEpochDay ->
             dailyCheckInDao.observeByDate(todayEpochDay).map { it?.toDomain() }
         }
 
     fun observeStats(): Flow<CheckInStats> =
         combine(
             dailyCheckInDao.observeAllDesc(),
-            localEpochDayFlow()
+            calendarClock.observeEpochDay()
         ) { entities, todayEpochDay ->
             CheckInAnalytics.calculateStats(
                 checkInEpochDays = entities.map { it.dateEpochDay },
@@ -227,13 +236,13 @@ class CheckInRepository(
         combine(
             observeAllCheckIns(),
             focusSessionDao.observeAllSessions(),
-            localEpochDayFlow()
+            calendarClock.observeEpochDay()
         ) { checkIns, sessions, todayEpochDay ->
             CheckInAnalytics.build365DayHeatmap(
                 checkIns = checkIns,
                 sessions = sessions,
                 todayEpochDay = todayEpochDay,
-                zoneId = zoneIdProvider()
+                zoneId = calendarClock.zoneId()
             )
         }
 
@@ -245,7 +254,7 @@ class CheckInRepository(
             CheckInAnalytics.buildRecentRecords(
                 checkIns = checkIns,
                 sessions = sessions,
-                zoneId = zoneIdProvider(),
+                zoneId = calendarClock.zoneId(),
                 limit = limit
             )
         }
@@ -253,35 +262,15 @@ class CheckInRepository(
     suspend fun saveCheckIn(
         mood: CheckInMood,
         note: String,
-        dateEpochDay: Long = currentEpochDay()
+        dateEpochDay: Long = calendarClock.currentEpochDay()
     ) {
         dailyCheckInDao.upsert(
             DailyCheckInEntity(
                 dateEpochDay = dateEpochDay,
                 mood = mood.name,
                 note = note.trim(),
-                updatedAt = clockMillisProvider()
+                updatedAt = calendarClock.nowMillis()
             )
         )
-    }
-
-    private fun currentEpochDay(): Long {
-        val zone = zoneIdProvider()
-        return Instant.ofEpochMilli(clockMillisProvider()).atZone(zone).toLocalDate().toEpochDay()
-    }
-
-    /**
-     * 发射当前本地自然日 `epochDay`，并在次日零点自动刷新。
-     */
-    private fun localEpochDayFlow(): Flow<Long> = flow {
-        while (true) {
-            val zone = zoneIdProvider()
-            val nowMs = clockMillisProvider()
-            val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-            emit(today.toEpochDay())
-            val startOfTomorrow = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val delayMs = (startOfTomorrow - nowMs + 500L).coerceAtLeast(1_000L)
-            delay(delayMs)
-        }
     }
 }

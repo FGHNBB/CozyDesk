@@ -42,6 +42,7 @@ import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.theme.WindowLayoutPolicy
@@ -157,12 +158,11 @@ fun DeskPomodoroWidget(
                 .fillMaxWidth()
         }
 
-        Surface(
+        DeskSurface(
             modifier = bannerWidthModifier,
             shape = RoundedCornerShape(22.dp),
             color = deskColors.surfaceCard,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
+            border = BorderStroke(1.dp, deskColors.cardBorder)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 when {

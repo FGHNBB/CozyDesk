@@ -50,6 +50,7 @@ import com.cozydesk.app.domain.model.NeteaseQualityLevel
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.ui.components.WarmAvatarImage
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.workspace.coordinator.NeteaseActions
@@ -328,15 +329,14 @@ internal fun NeteaseDirectSettingsSection(
                     ) {
                         NeteaseQualityLevel.entries.forEach { level ->
                             val selected = level == selectedQuality
-                            Surface(
+                            DeskSurface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { neteaseActions.updateQuality(level) },
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                                shadowElevation = 0.dp
+                                color = if (selected) deskColors.surfaceCardElevated else Color.Transparent
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(

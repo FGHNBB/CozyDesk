@@ -39,9 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.cozydesk.app.domain.model.BackupRestoreMode
-import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.DeskDialog
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
 
@@ -187,15 +186,12 @@ private fun BackupRestoreConfirmDialog(
     val deskColors = CozyDeskTheme.colors
     var selectedMode by remember { mutableStateOf(BackupRestoreMode.MERGE_DEDUPLICATE) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        DialogWindowBlurEffect()
-        Surface(
-            modifier = Modifier.widthIn(min = 320.dp, max = 440.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
-        ) {
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(min = 320.dp, max = 440.dp),
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -317,7 +313,6 @@ private fun BackupRestoreConfirmDialog(
                     }
                 }
             }
-        }
     }
 }
 

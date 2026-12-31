@@ -41,10 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.StudyTask
-import com.cozydesk.app.ui.components.DialogWindowBlurEffect
+import com.cozydesk.app.ui.components.DeskDialog
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -58,15 +57,12 @@ internal fun TaskQuickSelectDialog(
 ) {
     val deskColors = CozyDeskTheme.colors
 
-    Dialog(onDismissRequest = onDismiss) {
-        DialogWindowBlurEffect()
-        Surface(
-            modifier = Modifier.width(400.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
-        ) {
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(400.dp),
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -235,7 +231,6 @@ internal fun TaskQuickSelectDialog(
                     }
                 }
             }
-        }
     }
 }
 
@@ -266,15 +261,12 @@ internal fun QuickDurationDialog(
     }
     var saveAsDefault by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        DialogWindowBlurEffect()
-        Surface(
-            modifier = Modifier.width(396.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = deskColors.surfaceCardElevated,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
-        ) {
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(396.dp),
+        color = deskColors.surfaceCardElevated,
+        border = BorderStroke(1.dp, deskColors.cardBorder)
+    ) {
             Column(
                 modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -407,7 +399,6 @@ internal fun QuickDurationDialog(
                     }
                 }
             }
-        }
     }
 }
 

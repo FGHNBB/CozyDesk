@@ -51,6 +51,7 @@ import com.cozydesk.app.ui.components.recordBackdrop
 import com.cozydesk.app.ui.components.rememberBackdropBlurState
 import com.cozydesk.app.ui.components.rememberOverlayMenuController
 import com.cozydesk.app.ui.dashboard.DashboardScreen
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.WindowLayoutPolicy
 import com.cozydesk.app.ui.workspace.panels.DeskNavigationRail
@@ -451,12 +452,11 @@ private fun NoticeBannerPill(
     onDismiss: () -> Unit
 ) {
     val deskColors = CozyDeskTheme.colors
-    Surface(
+    DeskSurface(
         onClick = onDismiss,
         shape = RoundedCornerShape(18.dp),
         color = deskColors.surfaceCardElevated,
-        border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.55f)),
-        shadowElevation = 0.dp
+        border = BorderStroke(1.dp, deskColors.primaryAccent.copy(alpha = 0.55f))
     ) {
         Text(
             text = message,

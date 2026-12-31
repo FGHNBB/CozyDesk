@@ -52,6 +52,7 @@ import com.cozydesk.app.domain.model.MusicSourceType
 import com.cozydesk.app.domain.model.NeteaseUiState
 import com.cozydesk.app.domain.model.UserPreferences
 import com.cozydesk.app.ui.components.LocalDeskMotionConfig
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import com.cozydesk.app.ui.workspace.coordinator.InsightsBackupActions
@@ -90,14 +91,13 @@ fun SettingsFullView(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Surface(
+        DeskSurface(
             modifier = Modifier
                 .widthIn(max = 780.dp)
                 .fillMaxSize(),
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
+            border = BorderStroke(1.dp, deskColors.cardBorder)
         ) {
             Column(
                 modifier = Modifier
@@ -556,15 +556,14 @@ private fun SettingsDefaultMusicSourceSection(
                                     MusicSourceType.NETEASE -> "网易云音乐"
                                     MusicSourceType.LOCAL -> "本地歌源"
                                 }
-                                Surface(
+                                DeskSurface(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onUpdateDefaultMusicSource(source) },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) deskColors.surfaceCardElevated else Color.Transparent,
-                                    shadowElevation = 0.dp
+                                    color = if (selected) deskColors.surfaceCardElevated else Color.Transparent
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(

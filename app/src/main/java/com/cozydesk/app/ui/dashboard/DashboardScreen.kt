@@ -69,6 +69,7 @@ import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.domain.model.PomodoroTimerState
 import com.cozydesk.app.domain.model.StudyTask
 import com.cozydesk.app.domain.model.TodayFocusStats
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.PomodoroTimerTextStyle
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
@@ -108,14 +109,13 @@ fun DashboardScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Surface(
+        DeskSurface(
             modifier = Modifier
                 .widthIn(max = 1040.dp)
                 .fillMaxSize(),
             shape = RoundedCornerShape(24.dp),
             color = deskColors.surfaceCard,
-            border = BorderStroke(1.dp, deskColors.cardBorder),
-            shadowElevation = 0.dp
+            border = BorderStroke(1.dp, deskColors.cardBorder)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWide = maxWidth >= 780.dp

@@ -54,6 +54,7 @@ import com.cozydesk.app.domain.model.DeskScene
 import com.cozydesk.app.domain.model.PomodoroMode
 import com.cozydesk.app.ui.components.LocalOverlayMenuController
 import com.cozydesk.app.ui.components.OverlayMenuRequest
+import com.cozydesk.app.ui.components.DeskSurface
 import com.cozydesk.app.ui.theme.CozyDeskTheme
 import com.cozydesk.app.ui.theme.TabularNumberTextStyle
 import kotlin.math.roundToInt
@@ -112,9 +113,9 @@ fun FloatingTopBar(
         ) {
             // 1. 左胶囊：多场景与自定义壁纸选择器（点击展开同窗口毛玻璃二级菜单）
             Box {
-                Surface(
+                DeskSurface(
                     onClick = {
-                        val controller = overlayMenuController ?: return@Surface
+                        val controller = overlayMenuController ?: return@DeskSurface
                         if (sceneMenuExpanded) {
                             controller.dismiss(sceneMenuId)
                         } else {
@@ -282,8 +283,7 @@ fun FloatingTopBar(
                     border = BorderStroke(
                         1.dp,
                         if (sceneMenuExpanded) deskColors.primaryAccent.copy(alpha = 0.65f) else deskColors.cardBorder
-                    ),
-                    shadowElevation = 0.dp
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = if (showCompactLabels) 13.dp else 10.dp),
@@ -318,12 +318,11 @@ fun FloatingTopBar(
             }
 
             // 2. 中胶囊：番茄钟 4 模式切换
-            Surface(
+            DeskSurface(
                 modifier = Modifier.height(44.dp),
                 shape = RoundedCornerShape(22.dp),
                 color = deskColors.surfaceCard,
-                border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 0.dp
+                border = BorderStroke(1.dp, deskColors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
@@ -338,7 +337,7 @@ fun FloatingTopBar(
                             deskColors.primaryAccent
                         }
 
-                        Surface(
+                        DeskSurface(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(18.dp))
@@ -349,8 +348,7 @@ fun FloatingTopBar(
                                 BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                             } else {
                                 null
-                            },
-                            shadowElevation = 0.dp
+                            }
                         ) {
                             Box(
                                 modifier = Modifier.padding(
@@ -376,12 +374,11 @@ fun FloatingTopBar(
             }
 
             // 3. 右胶囊：专注音乐台 / 待办速览 / 屏幕常亮
-            Surface(
+            DeskSurface(
                 modifier = Modifier.height(44.dp),
                 shape = RoundedCornerShape(22.dp),
                 color = deskColors.surfaceCard,
-                border = BorderStroke(1.dp, deskColors.cardBorder),
-                shadowElevation = 0.dp
+                border = BorderStroke(1.dp, deskColors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
