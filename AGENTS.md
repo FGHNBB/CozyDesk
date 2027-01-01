@@ -132,6 +132,8 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
 | 严禁打印/提交/回贴 Cookie、`MUSIC_U`、Keystore 或任何密钥 | 策略红线（诊断输出与 Issue 评论须脱敏） |
 | AOCI 与源码冲突裁决 | 一律以源码与 `git log` 为准，收尾窗口 `aoci_maintain` 同步 |
 | 纯 JVM 测 Room 迁移勿反射 `@Entity`（CLASS 保留） | `CozyDeskDatabaseMigrationTest`（校验 `declaredFields` 与 SQL 列） |
+| `AppContainer` 禁在 `by lazy` 前置 `init` 同步访问懒加载仓库 | `ContractGuardrailsTest`（`appContainer_neverRunsInitBeforeLazyDelegates`） |
+| R8 资源压缩须在 `res/raw/keep.xml` 保留全部 `getIdentifier` 动态资源 | `res/raw/keep.xml` + `ContractGuardrailsTest`（下个迭代补齐自动断言） |
 
 ### 3. 根因先行与最小范围修复
 

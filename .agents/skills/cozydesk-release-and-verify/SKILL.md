@@ -41,11 +41,22 @@ $apksigner = 'C:\Android\Sdk\build-tools\35.0.0\apksigner.bat'
 
 Confirm APK Signature Scheme v2 is `true`.
 
+## 3.5 Verify Dynamic Resources Survived R8 Shrinking
+
+Because `release` / `dev` enable `isShrinkResources = true` and `optimizeReleaseResources` shortens filenames inside the APK (`res/XX.webp`, `res/YY.ogg`), verify dynamic `getIdentifier` assets via `aapt2 dump resources` and check non-stub byte lengths:
+
+```powershell
+$apk = 'app\build\outputs\apk\release\app-release-unsigned.apk'
+$aapt2 = 'C:\Users\bpf20\Android\Sdk\build-tools\35.0.0\aapt2.exe'
+& $aapt2 dump resources $apk | Select-String -Pattern 'bg_room_|sfx_timer_|noise_' -Context 0,1
+```
+
 ## 4. Windows GitHub CLI Gotchas
 
 - Always run `gh` via the plugin wrapper (`gh.cmd`), never combine `gh` and `git` on the same command line.
 - Avoid escaped `\n` inside `--jq` single-quoted strings in PowerShell 5.1; project simple arrays/fields instead.
 - Check `git fetch origin --tags --force` before syncing when remote history has been rewritten (e.g., commit author normalization with `.gitattributes` `eol=lf`).
+- When pushing large commits (>5 MB, e.g. bundled media) over a local HTTP proxy (`127.0.0.1:7897`), if Git fails with `curl 55 Send failure`, push code commits first (`git push origin <code-sha>:refs/heads/main`) and then push media commits + tags (`git push origin main vX.Y.Z`).
 
 ## 5. AOCI Index Check
 
