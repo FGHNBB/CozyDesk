@@ -161,5 +161,5 @@ Entry 的语义必须来自模型对真实证据的理解。不得仅依据路�
 
 - 每当完成重要里程碑（如发版、合入 `main`、AOCI 索引对齐、新增关键技能/规范或变更仓库基线）时，**无需等待用户提醒**，Agent 应自动完成两项收尾：
   1. 若本次改动涉及受 AOCI 管理的文件且当前环境已接入 `aoci` MCP，自动执行 `aoci_maintain` 增量对齐索引；
-  2. 若当前环境已连接 Google Drive（`gdrive`），自动使用 `gdrive mutate update` 原地回写 `Agent Memory Center/CozyDesk/CozyDesk_Work_Handover.md`（ID：`1CD-P_b7WQYu8zTqmi5RwiiJc3ywNQcZB`）及 `AGENT_MEMORY_INDEX.md`（ID：`1afWOkZWMqfaLoySlJYbyS97uaWtlzuXP`），保持文件严格私有、严禁写入任何凭据或密钥。
+  2. 更新 GitHub 私有记忆仓库 `FGHNBB/Agent-Memory-Center`（本地：`F:\Dev\Agent-Memory-Center`）中的 `CozyDesk/CozyDesk_Work_Handover.md` 与 `AGENT_MEMORY_INDEX.md` 并推送至 `origin/main`，保持仓库严格私有、严禁写入任何凭据或密钥。
 
